@@ -8,18 +8,7 @@ import {
   type DocumentRecord,
 } from '@/lib/library-api';
 import type { RepositoryDocument } from '@/types/repository';
-import {
-  AlertCircle,
-  BookMarked,
-  BookOpen,
-  Download,
-  Eye,
-  Filter,
-  Search,
-  ShieldCheck,
-  Sparkles,
-  X,
-} from 'lucide-react';
+import { Download, Eye, Search, X } from 'lucide-react';
 import { AsitBookLoader } from '@/components/AsitBookLoader';
 import PortalHeader from './PortalHeader';
 import DocumentPreviewModal from './DocumentPreviewModal';
@@ -486,7 +475,7 @@ export const StudentLibrary: React.FC<Props> = ({
     searchQuery.trim().length > 0;
 
   return (
-    <div className="repo-page">
+    <div className="repo-page asit-lib-page">
       <PortalHeader
         appName="Digital Resource Library"
         workspaceName="Open Library · Picture Shelf"
@@ -500,650 +489,279 @@ export const StudentLibrary: React.FC<Props> = ({
         onSettings={() => setShowSettings(true)}
       />
 
-      <main className="repo-main" style={{ marginTop: '24px' }}>
-        <div
-          className="repo-content"
-          style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
-        >
-          {/* Shelf Header & Filter Bar */}
-          <section className="repo-panel">
-            <div
-              style={{
-                padding: '14px 16px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '12px',
-                flexWrap: 'wrap',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <BookOpen size={18} aria-hidden="true" />
-                <div>
-                  <strong style={{ fontSize: '15px' }}>Open Library Books</strong>
-                  <span
-                    style={{
-                      marginLeft: '8px',
-                      fontSize: '11px',
-                      padding: '2px 7px',
-                      background: '#F1F5F9',
-                      borderRadius: '2px',
-                      color: '#334155',
-                    }}
-                  >
-                    {filteredDocuments.length}
-                  </span>
-                </div>
-              </div>
+      <main className="asit-lib-main">
+        {/* Intro */}
+        <section className="asit-lib-intro">
+          <div>
+            
+            <h1>Choose a book from the shelf</h1>
+            <p>Select any cover to open it. Browse by letter, category or programme.</p>
+          </div>
+          <span className="asit-lib-count" aria-live="polite">
+            <strong>{filteredDocuments.length}</strong>
+            {filteredDocuments.length === 1 ? ' book' : ' books'}
+          </span>
+        </section>
 
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  flexWrap: 'wrap',
-                }}
-              >
-                <select
-                  aria-label="Sort books"
-                  value={sortBy}
-                  onChange={(e) =>
-                    setSortBy(e.target.value as 'title' | 'recent')
-                  }
-                  style={{
-                    minHeight: '32px',
-                    fontSize: '11px',
-                    padding: '0 8px',
-                    border: '1px solid #CBD5E1',
-                    borderRadius: '2px',
-                    background: '#FFFFFF',
-                  }}
-                >
-                  <option value="title">Title (A–Z)</option>
-                  <option value="recent">Recently Added</option>
-                </select>
-
-                <div
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    border: '1px solid #CBD5E1',
-                    borderRadius: '2px',
-                    padding: '0 8px',
-                    minHeight: '32px',
-                    background: '#FFFFFF',
-                  }}
-                >
-                  <Filter size={13} aria-hidden="true" />
-                  <select
-                    aria-label="Filter by category"
-                    value={categoryFilter}
-                    onChange={(e) => setCategoryFilter(e.target.value)}
-                    style={{
-                      border: 'none',
-                      background: 'transparent',
-                      fontSize: '11px',
-                    }}
-                  >
-                    <option value="ALL">All Categories</option>
-                    {categoryOptions.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {cat}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <select
-                  aria-label="Filter by program badge"
-                  value={programBadgeFilter}
-                  onChange={(e) => setProgramBadgeFilter(e.target.value)}
-                  style={{
-                    minHeight: '32px',
-                    fontSize: '11px',
-                    padding: '0 8px',
-                    border: '1px solid #CBD5E1',
-                    borderRadius: '2px',
-                    background: '#FFFFFF',
-                  }}
-                >
-                  <option value="ALL">All Program Badges</option>
-                  {programBadgeOptions.map((prog) => (
-                    <option key={prog} value={prog}>
-                      {prog}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {/* Search + Alphabetical Jump Strip */}
-            <div
-              style={{
-                padding: '0 16px 14px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '10px',
-              }}
-            >
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  border: '1px solid #CBD5E1',
-                  borderRadius: '2px',
-                  padding: '6px 10px',
-                  background: '#FFFFFF',
-                }}
-              >
-                <Search size={14} aria-hidden="true" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search title, author, category, program badge, or tag..."
-                  style={{
-                    width: '100%',
-                    border: 'none',
-                    outline: 'none',
-                    fontSize: '12px',
-                    background: 'transparent',
-                  }}
-                />
-                {hasActiveFilters && (
-                  <button
-                    type="button"
-                    className="secondary"
-                    style={{
-                      minHeight: '24px',
-                      fontSize: '10px',
-                      padding: '0 8px',
-                    }}
-                    onClick={handleResetFilters}
-                  >
-                    Reset
-                  </button>
-                )}
-              </div>
-
-              <div
-                role="navigation"
-                aria-label="Alphabetical shelf index"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '4px',
-                  flexWrap: 'wrap',
-                  fontSize: '11px',
-                }}
-              >
-                <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
-                  {ALPHABET.map((letter) => {
-                    const selected = activeLetter === letter;
-                    return (
-                      <button
-                        key={letter}
-                        type="button"
-                        onClick={() =>
-                          setActiveLetter((prev) =>
-                            prev === letter ? 'ALL' : letter
-                          )
-                        }
-                        style={{
-                          padding: '2px 5px',
-                          border: 'none',
-                          borderRadius: '2px',
-                          cursor: 'pointer',
-                          fontSize: '11px',
-                          fontWeight: selected ? 'bold' : 'normal',
-                          background: selected ? '#0F294A' : 'transparent',
-                          color: selected ? '#FFFFFF' : '#475569',
-                        }}
-                      >
-                        {letter}
-                      </button>
-                    );
-                  })}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setActiveLetter((prev) => (prev === '#' ? 'ALL' : '#'))
-                    }
-                    style={{
-                      padding: '2px 6px',
-                      border: 'none',
-                      borderRadius: '2px',
-                      cursor: 'pointer',
-                      fontSize: '11px',
-                      fontWeight: activeLetter === '#' ? 'bold' : 'normal',
-                      background: activeLetter === '#' ? '#0F294A' : 'transparent',
-                      color: activeLetter === '#' ? '#FFFFFF' : '#475569',
-                    }}
-                  >
-                    #
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveLetter('ALL')}
-                  style={{
-                    padding: '2px 8px',
-                    border: 'none',
-                    borderRadius: '2px',
-                    cursor: 'pointer',
-                    fontSize: '11px',
-                    fontWeight: activeLetter === 'ALL' ? 'bold' : 'normal',
-                    background: activeLetter === 'ALL' ? '#E2E8F0' : 'transparent',
-                    color: '#0F294A',
-                  }}
-                >
-                  ALL
-                </button>
-              </div>
-            </div>
-          </section>
-
-          {pageError && (
-            <div
-              role="alert"
-              className="px-3 py-2 bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] text-[11px] flex items-center gap-2"
-            >
-              <AlertCircle size={14} className="shrink-0" />
-              <span>{pageError}</span>
-            </div>
-          )}
-
-          {successMsg && (
-            <div
-              role="status"
-              className="px-3 py-2 bg-[#EDF4FC] border border-[#D0DFF0] text-[#003060] text-[11px] flex items-center gap-2"
-            >
-              <ShieldCheck size={14} className="text-[#1E5F9A] shrink-0" />
-              <span>{successMsg}</span>
-            </div>
-          )}
-
-          {/* Picture-Based Book Rows Grouped by Letter */}
-          {isLoading ? (
-            <div
-              role="status"
-              aria-live="polite"
-              style={{
-                position: 'fixed',
-                inset: 0,
-                zIndex: 40,
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                textAlign: 'center',
-                background: 'rgba(248, 250, 252, 0.72)',
-                backdropFilter: 'blur(2px)',
-              }}
-            >
-              <AsitBookLoader
-                size={84}
-                label="Loading open library shelf..."
+        {/* Soft filter tray */}
+        <section className="asit-lib-tray" aria-label="Find books">
+          <div className="asit-lib-tray-row">
+            <label className="asit-lib-search">
+              <Search size={15} aria-hidden="true" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search title, author, category, programme or tag"
+                aria-label="Search books"
               />
-            </div>
-          ) : shelfSections.length === 0 ? (
-            <section className="repo-panel">
-              <div
-                className="empty"
-                style={{ padding: '48px 20px', textAlign: 'center' }}
-              >
-                <BookOpen
-                  size={32}
-                  style={{ margin: '0 auto 12px', color: '#64748B' }}
-                />
-                <h3
-                  style={{
-                    margin: '0 0 6px',
-                    color: '#0F294A',
-                    fontSize: '16px',
-                    fontWeight: 'bold',
-                  }}
-                >
-                  {hasActiveFilters
-                    ? 'No Matching Books Found'
-                    : 'Open Library Is Empty'}
-                </h3>
-                <p
-                  style={{
-                    margin: 0,
-                    color: '#64748B',
-                    fontSize: '11px',
-                    maxWidth: '420px',
-                    marginInline: 'auto',
-                  }}
-                >
-                  {hasActiveFilters
-                    ? 'Try clearing your search, category, program badge, or letter filter.'
-                    : 'No books have been published to the open library yet.'}
-                </p>
-              </div>
-            </section>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-              {shelfSections.map(({ letter, books }) => (
-                <section
-                  key={letter}
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '12px',
-                  }}
-                >
-                  <div
-                    style={{
-                      fontSize: '15px',
-                      fontWeight: 'bold',
-                      color: '#0F294A',
-                      borderBottom: '1px solid #E2E8F0',
-                      paddingBottom: '4px',
-                    }}
-                  >
-                    {letter}
-                  </div>
+            </label>
 
-                  <div
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns:
-                        'repeat(auto-fill, minmax(150px, 1fr))',
-                      gap: '20px',
-                      alignItems: 'start',
-                    }}
-                  >
-                    {books.map((book) => {
-                      const isBusy =
-                        previewLoadingDocId === book.id ||
-                        downloadingDocId === book.id;
+            <select
+              className="asit-lib-select"
+              aria-label="Sort books"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as 'title' | 'recent')}
+            >
+              <option value="title">Title (A–Z)</option>
+              <option value="recent">Recently added</option>
+            </select>
 
-                      return (
-                        <article
-                          key={book.id}
-                          style={{
-                            display: 'flex',
-                            flexDirection: 'column',
-                            gap: '6px',
-                          }}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => setRelatedTargetDoc(book)}
-                            style={{
-                              position: 'relative',
-                              aspectRatio: '2 / 3',
-                              width: '100%',
-                              padding: 0,
-                              border: '1px solid #CBD5E1',
-                              borderRadius: '3px',
-                              background: '#FFFFFF',
-                              cursor: 'pointer',
-                              display: 'block',
-                              textAlign: 'left',
-                              overflow: 'hidden',
-                            }}
-                          >
-                            <PdfThumbnail
-                              coverUrl={book.coverUrl}
-                              title={book.name}
-                              department={book.category || 'Open Library'}
-                            />
-                          </button>
-
-                          <div>
-                            <div
-                              style={{
-                                fontSize: '12px',
-                                fontWeight: 600,
-                                color: '#0F294A',
-                                whiteSpace: 'nowrap',
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                              }}
-                              title={book.name}
-                            >
-                              {book.name}
-                            </div>
-                            <div
-                              style={{
-                                fontSize: '11px',
-                                color: '#64748B',
-                                whiteSpace: 'nowrap',
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                              }}
-                            >
-                              {book.author || book.category || 'Open Access'}
-                            </div>
-                          </div>
-
-                          <div style={{ display: 'flex', gap: '4px' }}>
-                            <button
-                              type="button"
-                              className="secondary"
-                              disabled={isBusy}
-                              onClick={() =>
-                                void handlePreviewDoc(mapToRepositoryDocument(book))
-                              }
-                              style={{
-                                flex: 1,
-                                minHeight: '26px',
-                                fontSize: '10px',
-                                padding: '0 6px',
-                              }}
-                            >
-                              <Eye size={11} />
-                              <span>Read</span>
-                            </button>
-                            <button
-                              type="button"
-                              className="secondary"
-                              disabled={isBusy}
-                              onClick={() =>
-                                void handleDownload(mapToRepositoryDocument(book))
-                              }
-                              style={{
-                                minHeight: '26px',
-                                fontSize: '10px',
-                                padding: '0 6px',
-                              }}
-                              title="Download PDF"
-                            >
-                              <Download size={11} />
-                            </button>
-                          </div>
-                        </article>
-                      );
-                    })}
-                  </div>
-                </section>
+            <select
+              className="asit-lib-select"
+              aria-label="Filter by category"
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+            >
+              <option value="ALL">All categories</option>
+              {categoryOptions.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
               ))}
-            </div>
-          )}
-        </div>
+            </select>
+
+            <select
+              className="asit-lib-select"
+              aria-label="Filter by program badge"
+              value={programBadgeFilter}
+              onChange={(e) => setProgramBadgeFilter(e.target.value)}
+            >
+              <option value="ALL">All programmes</option>
+              {programBadgeOptions.map((prog) => (
+                <option key={prog} value={prog}>
+                  {prog}
+                </option>
+              ))}
+            </select>
+
+            {hasActiveFilters && (
+              <button type="button" className="asit-lib-link" onClick={handleResetFilters}>
+                Reset
+              </button>
+            )}
+          </div>
+
+          <div className="asit-lib-alpha" role="navigation" aria-label="Alphabetical shelf index">
+            <button
+              type="button"
+              className={`asit-lib-letter asit-lib-letter-all ${activeLetter === 'ALL' ? 'is-active' : ''}`}
+              onClick={() => setActiveLetter('ALL')}
+            >
+              All
+            </button>
+            {[...ALPHABET, '#'].map((letter) => (
+              <button
+                key={letter}
+                type="button"
+                className={`asit-lib-letter ${activeLetter === letter ? 'is-active' : ''}`}
+                aria-pressed={activeLetter === letter}
+                onClick={() => setActiveLetter((prev) => (prev === letter ? 'ALL' : letter))}
+              >
+                {letter}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {pageError && (
+          <div role="alert" className="asit-lib-note asit-lib-note-error">
+            {pageError}
+          </div>
+        )}
+
+        {successMsg && (
+          <div role="status" className="asit-lib-note">
+            {successMsg}
+          </div>
+        )}
+
+        {/* Shelves */}
+        {isLoading ? (
+          <div role="status" aria-live="polite" className="asit-lib-loading">
+            <AsitBookLoader size={84} label="Loading open library shelf..." />
+          </div>
+        ) : shelfSections.length === 0 ? (
+          <section className="asit-lib-shelf asit-lib-empty">
+            <h2>{hasActiveFilters ? 'No matching books found' : 'The open library is empty'}</h2>
+            <p>
+              {hasActiveFilters
+                ? 'Try clearing your search, category, programme or letter filter.'
+                : 'No books have been published to the open library yet.'}
+            </p>
+            {hasActiveFilters && (
+              <button type="button" className="asit-lib-link" onClick={handleResetFilters}>
+                Clear all filters
+              </button>
+            )}
+          </section>
+        ) : (
+          <div className="asit-lib-shelves">
+            {shelfSections.map(({ letter, books }) => (
+              <section key={letter} className="asit-lib-shelf" aria-label={`Books starting with ${letter}`}>
+                <header className="asit-lib-shelf-head">
+                  <span className="asit-lib-badge">{letter}</span>
+                  <span className="asit-lib-shelf-count">
+                    {books.length} {books.length === 1 ? 'book' : 'books'}
+                  </span>
+                </header>
+
+                <div className="asit-lib-grid">
+                  {books.map((book) => (
+                    <button
+                      key={book.id}
+                      type="button"
+                      className="asit-book"
+                      onClick={() => setRelatedTargetDoc(book)}
+                      aria-label={`Open ${book.name}`}
+                    >
+                      <span className="asit-cover">
+                        <PdfThumbnail
+                          coverUrl={book.coverUrl}
+                          title={book.name}
+                          department={book.category || 'Open Library'}
+                        />
+                      </span>
+                      <span className="asit-book-title" title={book.name}>
+                        {book.name}
+                      </span>
+                      <span className="asit-book-author">
+                        {book.author || book.category || 'Open Access'}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
+        )}
       </main>
 
-      {/* Book Details & Related Books Modal */}
+      {/* Book details & related books */}
       {relatedTargetDoc && (
         <div
-          className="modal-backdrop"
+          className="asit-modal-backdrop"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setRelatedTargetDoc(null);
           }}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setRelatedTargetDoc(null);
+          }}
         >
           <section
-            className="repo-modal"
-            style={{ width: 'min(580px, 100%)' }}
+            className="asit-modal"
             role="dialog"
             aria-modal="true"
             aria-labelledby="student-related-book-title"
           >
-            <header>
-              <strong id="student-related-book-title">
-                <BookMarked size={15} aria-hidden="true" />
-                BOOK DETAILS &amp; RELATED BOOKS
-              </strong>
-              <button
-                type="button"
-                onClick={() => setRelatedTargetDoc(null)}
-                aria-label="Close modal"
-              >
-                <X size={18} />
-              </button>
-            </header>
+            <button
+              type="button"
+              className="asit-modal-close"
+              onClick={() => setRelatedTargetDoc(null)}
+              aria-label="Close"
+              autoFocus
+            >
+              <X size={18} />
+            </button>
 
-            <div className="modal-body">
-              <small>{relatedTargetDoc.category || 'OPEN LIBRARY'}</small>
-              <h2>{relatedTargetDoc.name}</h2>
-              <p>
-                {relatedTargetDoc.author
-                  ? `By ${relatedTargetDoc.author} · `
-                  : ''}
-                {formatFileSize(relatedTargetDoc.size)} · Open Access
-              </p>
+            <div className="asit-modal-grid">
+              <div className="asit-modal-cover">
+                <span className="asit-cover asit-cover-static">
+                  <PdfThumbnail
+                    coverUrl={relatedTargetDoc.coverUrl}
+                    title={relatedTargetDoc.name}
+                    department={relatedTargetDoc.category || 'Open Library'}
+                  />
+                </span>
+              </div>
 
-              {extractNames(relatedTargetDoc.programs).length > 0 && (
-                <div
-                  style={{
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    gap: '6px',
-                    marginTop: '10px',
-                  }}
-                >
-                  {extractNames(relatedTargetDoc.programs).map((prog) => (
-                    <span key={prog} className="category">
-                      {prog}
-                    </span>
-                  ))}
-                </div>
-              )}
+              <div className="asit-modal-info">
+                <span className="asit-lib-kicker">{relatedTargetDoc.category || 'Open Library'}</span>
+                <h2 id="student-related-book-title">{relatedTargetDoc.name}</h2>
+                <p className="asit-modal-meta">
+                  {relatedTargetDoc.author ? `By ${relatedTargetDoc.author} · ` : ''}
+                  {formatFileSize(relatedTargetDoc.size)} · Open access
+                </p>
 
-              {extractNames(relatedTargetDoc.tags).length > 0 && (
-                <div
-                  style={{
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    gap: '6px',
-                    marginTop: '8px',
-                  }}
-                >
-                  {extractNames(relatedTargetDoc.tags).map((tag) => (
-                    <span key={tag} className="category">
-                      #{tag}
-                    </span>
-                  ))}
-                </div>
-              )}
+                {(extractNames(relatedTargetDoc.programs).length > 0 ||
+                  extractNames(relatedTargetDoc.tags).length > 0) && (
+                  <div className="asit-chips">
+                    {extractNames(relatedTargetDoc.programs).map((prog) => (
+                      <span key={prog} className="asit-chip">
+                        {prog}
+                      </span>
+                    ))}
+                    {extractNames(relatedTargetDoc.tags).map((tag) => (
+                      <span key={tag} className="asit-chip">
+                        #{tag}
+                      </span>
+                    ))}
+                  </div>
+                )}
 
-              <div style={{ marginTop: '16px' }}>
-                <div
-                  style={{
-                    fontSize: '12px',
-                    fontWeight: 'bold',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    marginBottom: '8px',
-                  }}
-                >
-                  <Sparkles size={14} aria-hidden="true" />
-                  <span>Related Books ({relatedMatches.length})</span>
-                </div>
+                <h3 className="asit-modal-subhead">Related books ({relatedMatches.length})</h3>
 
                 {relatedMatches.length === 0 ? (
-                  <p style={{ fontSize: '11px', color: '#64748B' }}>
-                    No related books matched by program badges or topic tags yet.
+                  <p className="asit-modal-empty">
+                    No related books matched by programme or topic tags yet.
                   </p>
                 ) : (
-                  <div
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '8px',
-                    }}
-                  >
-                    {relatedMatches.map(
-                      ({ doc: rel, reason, isAdjacentCategoryMatch }) => (
-                        <div
-                          key={rel.id}
-                          style={{
-                            padding: '8px 10px',
-                            border: '1px solid #CBD5E1',
-                            borderRadius: '2px',
-                            background: '#F8FAFC',
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            gap: '8px',
-                          }}
-                        >
-                          <div>
-                            <div style={{ fontSize: '12px', fontWeight: 600 }}>
-                              {rel.name}{' '}
-                              <span
-                                className="category"
-                                style={{ marginLeft: '6px' }}
-                              >
-                                {rel.category || 'General'}
-                              </span>
-                            </div>
-                            <div
-                              style={{
-                                fontSize: '10px',
-                                color: '#475569',
-                                marginTop: '2px',
-                              }}
-                            >
-                              {reason}
-                              {isAdjacentCategoryMatch
-                                ? ' · Cross-category badge link'
-                                : ''}
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            className="secondary"
-                            onClick={() => setRelatedTargetDoc(rel)}
-                          >
-                            Inspect
-                          </button>
+                  <ul className="asit-related">
+                    {relatedMatches.map(({ doc: rel, reason, isAdjacentCategoryMatch }) => (
+                      <li key={rel.id}>
+                        <div>
+                          <strong>{rel.name}</strong>
+                          <span>
+                            {reason}
+                            {isAdjacentCategoryMatch ? ' · Cross-category link' : ''}
+                          </span>
                         </div>
-                      )
-                    )}
-                  </div>
+                        <button
+                          type="button"
+                          className="asit-lib-link"
+                          onClick={() => setRelatedTargetDoc(rel)}
+                        >
+                          View
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
                 )}
               </div>
             </div>
 
-            <footer>
+            <footer className="asit-modal-footer">
+            
               <button
                 type="button"
-                className="secondary"
-                onClick={() =>
-                  void handleDownload(mapToRepositoryDocument(relatedTargetDoc))
-                }
-              >
-                <Download size={13} />
-                <span>Download</span>
-              </button>
-              <button
-                type="button"
-                className="primary"
+                className="asit-btn-primary"
                 onClick={() => {
                   const target = relatedTargetDoc;
                   setRelatedTargetDoc(null);
                   void handlePreviewDoc(mapToRepositoryDocument(target));
                 }}
               >
-                <Eye size={13} />
+                <Eye size={14} />
                 <span>Open PDF</span>
               </button>
             </footer>
@@ -1155,13 +773,661 @@ export const StudentLibrary: React.FC<Props> = ({
         document={previewDoc}
         onClose={closePreviewModal}
         onDownload={handleDownload}
-        isLoading={Boolean(
-          previewLoadingDocId && previewDoc?.docId === previewLoadingDocId
-        )}
-        isDownloading={Boolean(
-          downloadingDocId && previewDoc?.docId === downloadingDocId
-        )}
+        isLoading={Boolean(previewLoadingDocId && previewDoc?.docId === previewLoadingDocId)}
+        isDownloading={Boolean(downloadingDocId && previewDoc?.docId === downloadingDocId)}
       />
+
+      <style jsx>{`
+        .asit-lib-page.repo-page {
+          --navy: #0f294a;
+          --blue: #2678c8;
+          --text: #26364b;
+          --muted: #718096;
+          --line: #e1e9f2;
+          --raised: linear-gradient(145deg, #ffffff 0%, #eef3f9 100%);
+          --raised-shadow: 8px 10px 24px rgba(15, 41, 74, 0.08), -6px -6px 16px rgba(255, 255, 255, 0.95);
+          --recess-shadow: inset 8px 10px 22px rgba(15, 41, 74, 0.1), inset 2px 3px 6px rgba(15, 41, 74, 0.06),
+            inset -8px -8px 18px rgba(255, 255, 255, 0.9);
+
+          min-height: 100vh;
+          color: var(--text);
+          background: linear-gradient(180deg, #f7f9fc 0%, #f0f5fa 100%);
+          font-family: Arial, Helvetica, sans-serif;
+          -webkit-font-smoothing: antialiased;
+        }
+
+        .asit-lib-page *,
+        .asit-lib-page *::before,
+        .asit-lib-page *::after {
+          box-sizing: border-box;
+        }
+
+        .asit-lib-page button,
+        .asit-lib-page input,
+        .asit-lib-page select {
+          font-family: inherit;
+        }
+
+        .asit-lib-page button:focus-visible,
+        .asit-lib-page input:focus-visible,
+        .asit-lib-page select:focus-visible {
+          outline: 3px solid var(--blue);
+          outline-offset: 2px;
+        }
+
+        .asit-lib-main {
+          width: min(1240px, calc(100% - 48px));
+          margin: 0 auto;
+          padding: 40px 0 72px;
+        }
+
+        /* Intro */
+
+        .asit-lib-intro {
+          display: flex;
+          align-items: flex-end;
+          justify-content: space-between;
+          gap: 24px;
+          margin-bottom: 28px;
+        }
+
+        .asit-lib-kicker {
+          display: inline-flex;
+          align-items: center;
+          gap: 9px;
+          margin-bottom: 12px;
+          color: var(--blue);
+          font-size: 10px;
+          font-weight: 700;
+          letter-spacing: 0.14em;
+          text-transform: uppercase;
+        }
+
+        .asit-lib-kicker::before {
+          content: '';
+          width: 22px;
+          height: 2px;
+          background: #e5b900;
+        }
+
+        .asit-lib-intro h1 {
+          margin: 0;
+          color: var(--navy);
+          font-size: clamp(28px, 3.4vw, 40px);
+          font-weight: 700;
+          letter-spacing: -0.045em;
+          line-height: 1.1;
+        }
+
+        .asit-lib-intro p {
+          margin: 12px 0 0;
+          color: var(--muted);
+          font-size: 14px;
+          line-height: 1.8;
+        }
+
+        .asit-lib-count {
+          flex-shrink: 0;
+          padding: 8px 16px;
+          color: var(--muted);
+          background: #edf2f8;
+          border: 1px solid var(--line);
+          border-radius: 999px;
+          box-shadow: inset 2px 3px 6px rgba(15, 41, 74, 0.1), inset -2px -2px 5px rgba(255, 255, 255, 0.9);
+          font-size: 12px;
+        }
+
+        .asit-lib-count strong {
+          color: var(--navy);
+          font-size: 14px;
+        }
+
+        /* Filter tray: raised surface, recessed controls */
+
+        .asit-lib-tray {
+          padding: 18px;
+          background: var(--raised);
+          border: 1px solid #ffffff;
+          border-radius: 16px;
+          box-shadow: var(--raised-shadow);
+        }
+
+        .asit-lib-tray-row {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 10px;
+        }
+
+        .asit-lib-search {
+          display: flex;
+          flex: 1 1 280px;
+          align-items: center;
+          gap: 9px;
+          height: 40px;
+          padding: 0 14px;
+          color: #53647a;
+          background: #edf2f8;
+          border: 1px solid var(--line);
+          border-radius: 10px;
+          box-shadow: inset 3px 4px 9px rgba(15, 41, 74, 0.1), inset -3px -3px 8px rgba(255, 255, 255, 0.9);
+        }
+
+        .asit-lib-search:focus-within {
+          border-color: var(--blue);
+        }
+
+        .asit-lib-search input {
+          flex: 1;
+          min-width: 0;
+          color: var(--navy);
+          background: transparent;
+          border: 0;
+          outline: 0;
+          font-size: 13px;
+        }
+
+        .asit-lib-search input::placeholder {
+          color: #8490a0;
+        }
+
+        .asit-lib-select {
+          height: 40px;
+          padding: 0 32px 0 14px;
+          color: var(--navy);
+          background-color: #ffffff;
+          background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23718096' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
+          background-repeat: no-repeat;
+          background-position: right 12px center;
+          border: 1px solid var(--line);
+          border-radius: 10px;
+          box-shadow: 3px 4px 10px rgba(15, 41, 74, 0.06), -2px -2px 6px rgba(255, 255, 255, 0.9);
+          font-size: 12px;
+          font-weight: 600;
+          cursor: pointer;
+          appearance: none;
+          -webkit-appearance: none;
+        }
+
+        .asit-lib-link {
+          padding: 4px 0;
+          color: var(--navy);
+          background: transparent;
+          border: 0;
+          border-bottom: 1px solid currentColor;
+          font-size: 12px;
+          font-weight: 600;
+          cursor: pointer;
+        }
+
+        .asit-lib-link:hover {
+          color: var(--blue);
+        }
+
+        /* Alphabet */
+
+        .asit-lib-alpha {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 6px;
+          margin-top: 16px;
+          padding-top: 16px;
+          border-top: 1px solid rgba(15, 41, 74, 0.08);
+        }
+
+        .asit-lib-letter {
+          min-width: 32px;
+          height: 32px;
+          padding: 0 8px;
+          color: #53647a;
+          background: transparent;
+          border: 1px solid transparent;
+          border-radius: 8px;
+          font-size: 12px;
+          font-weight: 700;
+          cursor: pointer;
+          transition: background-color 0.15s ease, color 0.15s ease;
+        }
+
+        .asit-lib-letter:hover {
+          color: var(--navy);
+          background: #eaf3fc;
+        }
+
+        .asit-lib-letter.is-active {
+          color: #ffffff;
+          background: var(--navy);
+          box-shadow: 0 5px 12px rgba(15, 41, 74, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+        }
+
+        .asit-lib-letter-all {
+          margin-right: 6px;
+        }
+
+        /* Notices */
+
+        .asit-lib-note {
+          margin-top: 16px;
+          padding: 12px 16px;
+          color: #1b67ad;
+          background: #eaf3fc;
+          border: 1px solid #d0dff0;
+          border-radius: 10px;
+          font-size: 12px;
+        }
+
+        .asit-lib-note-error {
+          color: #b91c1c;
+          background: #fef2f2;
+          border-color: #fecaca;
+        }
+
+        .asit-lib-loading {
+          position: fixed;
+          inset: 0;
+          z-index: 40;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          text-align: center;
+          background: rgba(247, 249, 252, 0.78);
+          backdrop-filter: blur(3px);
+        }
+
+        /* Alphabetical groups: open layout without individual containers */
+
+        .asit-lib-shelves {
+          display: flex;
+          flex-direction: column;
+          gap: 34px;
+          margin-top: 28px;
+        }
+
+        .asit-lib-shelf {
+          padding: 0;
+          background: transparent;
+          border: 0;
+          border-radius: 0;
+          box-shadow: none;
+        }
+
+        .asit-lib-shelf-head {
+          display: flex;
+          align-items: center;
+          gap: 14px;
+          margin-bottom: 26px;
+        }
+
+        .asit-lib-badge {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 44px;
+          height: 44px;
+          color: var(--navy);
+          background: var(--raised);
+          border: 1px solid #ffffff;
+          border-radius: 50%;
+          box-shadow: 4px 5px 12px rgba(15, 41, 74, 0.14), -3px -3px 8px rgba(255, 255, 255, 0.95);
+          font-size: 18px;
+          font-weight: 700;
+        }
+
+        .asit-lib-shelf-count {
+          color: var(--muted);
+          font-size: 12px;
+        }
+
+        .asit-lib-grid {
+          display: grid;
+          grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+          gap: 34px 30px;
+          align-items: start;
+        }
+
+        .asit-lib-empty {
+          margin-top: 28px;
+          text-align: center;
+        }
+
+        .asit-lib-empty h2 {
+          margin: 0 0 8px;
+          color: var(--navy);
+          font-size: 20px;
+          font-weight: 700;
+          letter-spacing: -0.02em;
+        }
+
+        .asit-lib-empty p {
+          max-width: 420px;
+          margin: 0 auto 14px;
+          color: var(--muted);
+          font-size: 13px;
+          line-height: 1.8;
+        }
+
+        /* The book: a 3D cover with a spine, stacked page edge and soft shadow */
+
+        .asit-book {
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+          width: 100%;
+          padding: 0;
+          text-align: left;
+          background: transparent;
+          border: 0;
+          cursor: pointer;
+          perspective: 900px;
+        }
+
+        .asit-cover {
+          position: relative;
+          display: block;
+          width: 100%;
+          aspect-ratio: 2 / 3;
+          margin-bottom: 10px;
+          overflow: hidden;
+          background: #ffffff;
+          border-radius: 3px 7px 7px 3px;
+          box-shadow: 1px 0 0 #ffffff, 2px 0 0 #d4dde8, 3px 0 0 #ffffff, 4px 0 0 #cfd9e5,
+            9px 14px 22px rgba(15, 41, 74, 0.24), 2px 3px 5px rgba(15, 41, 74, 0.14);
+          transform-origin: left center;
+          transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s ease;
+        }
+
+        .asit-cover::before {
+          content: '';
+          position: absolute;
+          inset: 0;
+          z-index: 2;
+          background: linear-gradient(90deg, rgba(15, 41, 74, 0.34) 0, rgba(255, 255, 255, 0.4) 4px,
+            rgba(15, 41, 74, 0.12) 9px, transparent 16px);
+          pointer-events: none;
+        }
+
+        .asit-cover::after {
+          content: '';
+          position: absolute;
+          inset: 0;
+          z-index: 2;
+          background: linear-gradient(135deg, rgba(255, 255, 255, 0.3) 0%, transparent 42%);
+          pointer-events: none;
+        }
+
+        .asit-book:hover .asit-cover,
+        .asit-book:focus-visible .asit-cover {
+          transform: rotateY(-16deg) translateY(-6px);
+          box-shadow: 1px 0 0 #ffffff, 2px 0 0 #d4dde8, 3px 0 0 #ffffff, 4px 0 0 #cfd9e5,
+            16px 22px 30px rgba(15, 41, 74, 0.3), 3px 4px 8px rgba(15, 41, 74, 0.16);
+        }
+
+        .asit-book:active .asit-cover {
+          transform: rotateY(-8deg) translateY(-2px);
+        }
+
+        .asit-book-title {
+          overflow: hidden;
+          color: var(--navy);
+          font-size: 13px;
+          font-weight: 700;
+          line-height: 1.35;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+
+        .asit-book-author {
+          overflow: hidden;
+          color: var(--muted);
+          font-size: 12px;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+
+        /* Modal */
+
+        .asit-modal-backdrop {
+          position: fixed;
+          inset: 0;
+          z-index: 100;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 24px;
+          background: rgba(15, 41, 74, 0.45);
+          backdrop-filter: blur(4px);
+        }
+
+        .asit-modal {
+          position: relative;
+          width: min(760px, 100%);
+          max-height: calc(100vh - 48px);
+          display: flex;
+          flex-direction: column;
+          overflow: hidden;
+          background: linear-gradient(180deg, #ffffff 0%, #f3f7fb 100%);
+          border: 1px solid #ffffff;
+          border-radius: 20px;
+          box-shadow: 0 30px 70px rgba(15, 41, 74, 0.35);
+        }
+
+        .asit-modal-close {
+          position: absolute;
+          top: 14px;
+          right: 14px;
+          z-index: 3;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 36px;
+          height: 36px;
+          color: var(--navy);
+          background: var(--raised);
+          border: 1px solid #ffffff;
+          border-radius: 50%;
+          box-shadow: 3px 4px 10px rgba(15, 41, 74, 0.14), -2px -2px 6px rgba(255, 255, 255, 0.95);
+          cursor: pointer;
+        }
+
+        .asit-modal-grid {
+          display: grid;
+          grid-template-columns: 200px minmax(0, 1fr);
+          gap: 32px;
+          padding: 34px 34px 24px;
+          overflow-y: auto;
+        }
+
+        .asit-modal-cover {
+          padding: 6px 12px 0 0;
+        }
+
+        .asit-cover-static {
+          margin-bottom: 0;
+          transform: rotateY(-12deg);
+        }
+
+        .asit-modal-cover {
+          perspective: 900px;
+        }
+
+        .asit-modal-info h2 {
+          margin: 0;
+          color: var(--navy);
+          font-size: 26px;
+          font-weight: 700;
+          letter-spacing: -0.035em;
+          line-height: 1.15;
+        }
+
+        .asit-modal-meta {
+          margin: 10px 0 0;
+          color: var(--muted);
+          font-size: 13px;
+        }
+
+        .asit-chips {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 6px;
+          margin-top: 14px;
+        }
+
+        .asit-chip {
+          padding: 4px 11px;
+          color: #53647a;
+          background: #edf2f8;
+          border: 1px solid var(--line);
+          border-radius: 999px;
+          box-shadow: inset 2px 2px 5px rgba(15, 41, 74, 0.08), inset -2px -2px 4px rgba(255, 255, 255, 0.9);
+          font-size: 11px;
+          font-weight: 600;
+        }
+
+        .asit-modal-subhead {
+          margin: 26px 0 10px;
+          color: var(--navy);
+          font-size: 14px;
+          font-weight: 700;
+        }
+
+        .asit-modal-empty {
+          margin: 0;
+          color: var(--muted);
+          font-size: 13px;
+          line-height: 1.7;
+        }
+
+        .asit-related {
+          display: flex;
+          flex-direction: column;
+          margin: 0;
+          padding: 0;
+          list-style: none;
+        }
+
+        .asit-related li {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 14px;
+          padding: 12px 0;
+          border-top: 1px solid rgba(15, 41, 74, 0.08);
+        }
+
+        .asit-related strong {
+          display: block;
+          color: var(--navy);
+          font-size: 13px;
+        }
+
+        .asit-related span {
+          display: block;
+          margin-top: 3px;
+          color: var(--muted);
+          font-size: 12px;
+          line-height: 1.5;
+        }
+
+        .asit-modal-footer {
+          display: flex;
+          justify-content: flex-end;
+          gap: 10px;
+          padding: 16px 34px 22px;
+          border-top: 1px solid rgba(15, 41, 74, 0.08);
+        }
+
+        .asit-btn-soft,
+        .asit-btn-primary {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          height: 42px;
+          padding: 0 20px;
+          border-radius: 8px;
+          font-size: 13px;
+          font-weight: 700;
+          cursor: pointer;
+          transition: transform 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+        }
+
+        .asit-btn-soft {
+          color: var(--navy);
+          background: var(--raised);
+          border: 1px solid #ffffff;
+          box-shadow: 4px 5px 12px rgba(15, 41, 74, 0.1), -3px -3px 8px rgba(255, 255, 255, 0.95);
+        }
+
+        .asit-btn-primary {
+          color: #ffffff;
+          background: var(--blue);
+          border: 1px solid var(--blue);
+          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 6px 16px rgba(38, 120, 200, 0.24);
+        }
+
+        .asit-btn-primary:hover {
+          background: #1b67ad;
+          border-color: #1b67ad;
+          transform: translateY(-1px);
+        }
+
+        .asit-btn-soft:hover {
+          transform: translateY(-1px);
+        }
+
+        /* Responsive */
+
+        @media (max-width: 720px) {
+          .asit-lib-main {
+            width: calc(100% - 32px);
+            padding: 28px 0 56px;
+          }
+
+          .asit-lib-intro {
+            align-items: flex-start;
+            flex-direction: column;
+            gap: 14px;
+          }
+
+          .asit-lib-shelf {
+            padding: 0;
+            background: transparent;
+            border: 0;
+            border-radius: 0;
+            box-shadow: none;
+          }
+
+          .asit-lib-grid {
+            grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+            gap: 28px 18px;
+          }
+
+          .asit-modal-grid {
+            grid-template-columns: 1fr;
+            gap: 22px;
+            padding: 28px 20px 18px;
+          }
+
+          .asit-modal-cover {
+            width: 150px;
+          }
+
+          .asit-modal-footer {
+            padding: 14px 20px 18px;
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .asit-lib-page * {
+            transition: none !important;
+          }
+
+          .asit-book:hover .asit-cover,
+          .asit-book:focus-visible .asit-cover {
+            transform: none;
+          }
+        }
+      `}</style>
     </div>
   );
 };

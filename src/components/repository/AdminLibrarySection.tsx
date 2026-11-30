@@ -2,20 +2,12 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  AlertCircle,
-  BookOpen,
   Check,
   ChevronLeft,
   ChevronRight,
-  Download,
-  Edit3,
-  Eye,
-  FileUp,
   Loader2,
-  MoreHorizontal,
-  RefreshCw,
+  MoreVertical,
   Search,
-  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -73,12 +65,6 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-/**
- * Computes related books using:
- * 1. Shared Program badges (especially across adjacent categories, e.g., Cyber Security -> Networking)
- * 2. Shared Topic Tags
- * 3. Same Category fallback signal
- */
 function getRelatedBooks(
   target: ExtendedDocumentRecord,
   catalog: ExtendedDocumentRecord[]
@@ -104,7 +90,8 @@ function getRelatedBooks(
     );
     const sameCategory = Boolean(targetCat && candCat && targetCat === candCat);
     const isAdjacentProgramMatch =
-      sharedPrograms.length > 0 && Boolean(candCat && targetCat && candCat !== targetCat);
+      sharedPrograms.length > 0 &&
+      Boolean(targetCat && candCat && candCat !== targetCat);
 
     let score = 0;
     if (sharedPrograms.length > 0) {
@@ -162,33 +149,25 @@ export const AdminLibrarySection: React.FC<Props> = ({
   const [isLoadingDocs, setIsLoadingDocs] = useState(false);
   const [listError, setListError] = useState('');
 
-  // Filter state
   const [searchQuery, setSearchQuery] = useState(externalSearch);
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [programFilter, setProgramFilter] = useState('ALL');
 
-  // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  // Row selection & bulk actions
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
   const [isBulkDownloading, setIsBulkDownloading] = useState(false);
   const [isBulkDeleteModalOpen, setIsBulkDeleteModalOpen] = useState(false);
   const [bulkDeleteError, setBulkDeleteError] = useState('');
 
-  // On-demand row action menu
   const [openActionDocId, setOpenActionDocId] = useState<string | null>(null);
-
-  // Upload modal state
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
 
-  // Related Books drawer/modal state
   const [relatedTargetDoc, setRelatedTargetDoc] =
     useState<ExtendedDocumentRecord | null>(null);
 
-  // Edit modal state
   const [editingDoc, setEditingDoc] = useState<ExtendedDocumentRecord | null>(null);
   const [editName, setEditName] = useState('');
   const [editAuthor, setEditAuthor] = useState('');
@@ -199,11 +178,9 @@ export const AdminLibrarySection: React.FC<Props> = ({
   const [editError, setEditError] = useState('');
   const [isSavingEdit, setIsSavingEdit] = useState(false);
 
-  // Single delete modal state
   const [deletingDoc, setDeletingDoc] = useState<ExtendedDocumentRecord | null>(null);
   const [isDeletingDoc, setIsDeletingDoc] = useState(false);
 
-  // Preview & single download state
   const [busyActionId, setBusyActionId] = useState<string | null>(null);
   const [previewDoc, setPreviewDoc] = useState<{
     doc: ExtendedDocumentRecord;
@@ -614,177 +591,161 @@ export const AdminLibrarySection: React.FC<Props> = ({
 
   const isBatchBusy = isBulkDeleting || isBulkDownloading;
 
+  const resetFilters = () => {
+    setCategoryFilter('ALL');
+    setProgramFilter('ALL');
+    setSearchQuery('');
+    setCurrentPage(1);
+  };
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', maxWidth: '100%' }}>
-      {/* Action Bar */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '8px',
-          flexWrap: 'wrap',
-        }}
-      >
-        <strong style={{ fontSize: '13px' }}>Open-Library PDF Catalog &amp; Recommendations</strong>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+    <div className="adm">
+      {/* Heading and primary actions */}
+      <header className="adm-head">
+        <div>
+          <h2>PDF catalog &amp; recommendations</h2>
+        </div>
+
+        <div className="adm-head-actions">
           <button
             type="button"
-            className="secondary"
+            className="adm-btn"
             onClick={() => void loadDocuments()}
             disabled={isLoadingDocs}
           >
-            {isLoadingDocs ? (
+            {isLoadingDocs && (
               <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-            ) : (
-              <RefreshCw size={14} aria-hidden="true" />
             )}
             <span>{isLoadingDocs ? 'Refreshing...' : 'Refresh'}</span>
           </button>
           <button
             type="button"
-            className="primary"
+            className="adm-btn adm-btn-primary"
             onClick={() => setIsUploadModalOpen(true)}
             disabled={isLoadingCategories || dbCategories.length === 0}
           >
-            <FileUp size={14} aria-hidden="true" />
-            <span>Upload PDF</span>
+            Upload PDF
           </button>
         </div>
-      </div>
+      </header>
 
-      {/* Filters & Catalog Panel */}
-      <section className="repo-panel" style={{ overflow: 'visible' }}>
-        <div className="repo-panel-head">
-          <strong>
-            <BookOpen size={15} aria-hidden="true" /> LIBRARY CATALOG ({filteredDocuments.length})
-          </strong>
-          <span>PAGINATED DATA TABLE</span>
-        </div>
-
-        <div className="repo-filters">
-          <label>
-            <span>Category</span>
-            <select
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
-              disabled={isLoadingCategories}
-            >
-              <option value="ALL">All Database Categories</option>
-              {dbCategories.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label>
-            <span>Program Badge</span>
-            <select
-              value={programFilter}
-              onChange={(e) => setProgramFilter(e.target.value)}
-            >
-              <option value="ALL">All Program Badges</option>
-              {programFilterOptions.map((prog) => (
-                <option key={prog} value={prog}>
-                  {prog}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="repo-search">
-            <span>Search catalog</span>
-            <div>
-              <Search size={15} aria-hidden="true" />
-              <input
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search title, author, program badge, tag or category..."
-              />
-            </div>
-          </label>
-
-          <button
-            type="button"
-            className="repo-reset"
-            onClick={() => {
-              setCategoryFilter('ALL');
-              setProgramFilter('ALL');
-              setSearchQuery('');
-              setCurrentPage(1);
-            }}
+      {/* Filters */}
+      <section className="adm-tray" aria-label="Filter the catalog">
+        <label className="adm-field">
+          <span>Category</span>
+          <select
+            className="adm-select"
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            disabled={isLoadingCategories}
           >
-            Reset
-          </button>
+            <option value="ALL">All categories</option>
+            {dbCategories.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="adm-field">
+          <span>Program badge</span>
+          <select
+            className="adm-select"
+            value={programFilter}
+            onChange={(e) => setProgramFilter(e.target.value)}
+          >
+            <option value="ALL">All program badges</option>
+            {programFilterOptions.map((prog) => (
+              <option key={prog} value={prog}>
+                {prog}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="adm-field adm-field-wide">
+          <span>Search catalog</span>
+          <div className="adm-search">
+            <Search size={15} aria-hidden="true" />
+            <input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search title, author, program badge, tag or category"
+            />
+          </div>
+        </label>
+
+        <button type="button" className="adm-link" onClick={resetFilters}>
+          Reset
+        </button>
+      </section>
+
+      {/* Bulk selection bar */}
+      {selectedDocuments.length > 0 && (
+        <div className="adm-selection" aria-live="polite">
+          <div className="adm-selection-info">
+            <strong>{selectedDocuments.length} selected</strong>
+            <span>Download or delete selected PDFs.</span>
+          </div>
+          <div className="adm-selection-actions">
+            <button
+              type="button"
+              className="adm-btn adm-btn-small"
+              disabled={isBatchBusy}
+              onClick={() => void handleBulkDownload()}
+            >
+              {isBulkDownloading && <Loader2 size={13} className="animate-spin" />}
+              <span>
+                {isBulkDownloading
+                  ? 'Downloading...'
+                  : `Download selected (${selectedDocuments.length})`}
+              </span>
+            </button>
+            <button
+              type="button"
+              className="adm-btn adm-btn-small adm-btn-bulk-delete"
+              disabled={isBatchBusy}
+              onClick={() => {
+                setBulkDeleteError('');
+                setIsBulkDeleteModalOpen(true);
+              }}
+            >
+              {isBulkDeleting ? (
+                <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+              ) : (
+                <Trash2 size={13} aria-hidden="true" />
+              )}
+              <span>Delete selected ({selectedDocuments.length})</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {listError && (
+        <div role="alert" className="adm-alert">
+          {listError}
+        </div>
+      )}
+
+      {/* Catalog table */}
+      <section className="adm-table-card" aria-label="Library catalog">
+        <div className="adm-table-head">
+          <strong>Library catalog</strong>
+          <span>
+            {filteredDocuments.length}{' '}
+            {filteredDocuments.length === 1 ? 'document' : 'documents'}
+          </span>
         </div>
 
-        {selectedDocuments.length > 0 && (
-          <div className="repo-selection-toolbar" aria-live="polite">
-            <div className="repo-selection-summary">
-              <span className="repo-selection-check">
-                <Check size={13} aria-hidden="true" />
-              </span>
-              <strong>{selectedDocuments.length} selected</strong>
-              <span>Bulk download or delete selected PDFs.</span>
-            </div>
-            <div className="repo-selection-actions">
-              <button
-                type="button"
-                className="secondary"
-                disabled={isBatchBusy}
-                onClick={() => void handleBulkDownload()}
-              >
-                {isBulkDownloading ? (
-                  <Loader2 size={13} className="animate-spin" />
-                ) : (
-                  <Download size={13} aria-hidden="true" />
-                )}
-                <span>
-                  {isBulkDownloading
-                    ? 'Downloading...'
-                    : `Download selected (${selectedDocuments.length})`}
-                </span>
-              </button>
-              <button
-                type="button"
-                className="primary"
-                disabled={isBatchBusy}
-                onClick={() => {
-                  setBulkDeleteError('');
-                  setIsBulkDeleteModalOpen(true);
-                }}
-              >
-                {isBulkDeleting ? (
-                  <Loader2 size={13} className="animate-spin" />
-                ) : (
-                  <Trash2 size={13} aria-hidden="true" />
-                )}
-                <span>Delete selected ({selectedDocuments.length})</span>
-              </button>
-            </div>
-          </div>
-        )}
-
-        {listError && (
-          <div role="alert" className="repo-alert-error" style={{ margin: '10px 14px' }}>
-            <AlertCircle size={14} aria-hidden="true" />
-            <span>{listError}</span>
-          </div>
-        )}
-
-        <div
-          className="repo-table-wrap"
-          style={{ width: '100%', overflowX: 'auto', overflowY: 'visible' }}
-        >
-          <table className="repo-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <div className="adm-table-wrap">
+          <table className="adm-table">
             <thead>
               <tr>
-                <th className="repo-select-column" style={{ width: '40px' }}>
+                <th className="adm-col-check">
                   <button
                     type="button"
-                    className="repo-select-all"
+                    className="adm-check-btn"
                     onClick={toggleAllVisible}
                     disabled={paginatedDocuments.length === 0 || isLoadingDocs}
                     aria-label={
@@ -794,30 +755,28 @@ export const AdminLibrarySection: React.FC<Props> = ({
                     }
                   >
                     <span
-                      className={`repo-checkbox-mark${allVisibleSelected ? ' is-checked' : ''}${
-                        someVisibleSelected && !allVisibleSelected ? ' is-indeterminate' : ''
+                      className={`adm-check${allVisibleSelected ? ' is-checked' : ''}${
+                        someVisibleSelected && !allVisibleSelected ? ' is-partial' : ''
                       }`}
                       aria-hidden="true"
                     >
                       {allVisibleSelected ? <Check size={12} /> : null}
-                      {someVisibleSelected && !allVisibleSelected ? <span /> : null}
+                      {someVisibleSelected && !allVisibleSelected ? <i /> : null}
                     </span>
                   </button>
                 </th>
-                <th className="nowrap">Document</th>
-                <th className="nowrap">Author</th>
-                <th className="nowrap">Category</th>
-                <th className="nowrap">Size</th>
-                <th className="nowrap" style={{ textAlign: 'right' }}>
-                  Actions
-                </th>
+                <th>Document</th>
+                <th>Author</th>
+                <th>Category</th>
+                <th>Size</th>
+                <th className="adm-right">Actions</th>
               </tr>
             </thead>
             <tbody>
               {isLoadingDocs ? (
                 <tr>
-                  <td colSpan={6} className="empty">
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                  <td colSpan={6} className="adm-empty">
+                    <span className="adm-inline">
                       <Loader2 size={14} className="animate-spin" />
                       Loading library documents...
                     </span>
@@ -825,7 +784,7 @@ export const AdminLibrarySection: React.FC<Props> = ({
                 </tr>
               ) : paginatedDocuments.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="empty">
+                  <td colSpan={6} className="adm-empty">
                     No documents match your filter. Click &ldquo;Upload PDF&rdquo; to publish a resource.
                   </td>
                 </tr>
@@ -838,23 +797,24 @@ export const AdminLibrarySection: React.FC<Props> = ({
                   return (
                     <tr
                       key={doc.id}
-                      className={`repo-document-row${isSelected ? ' is-selected' : ''}`}
+                      className={`adm-row${isSelected ? ' is-selected' : ''}`}
                       onClick={() => toggleOne(doc.id)}
                     >
                       <td
-                        className="nowrap"
-                        style={{ paddingTop: '8px', paddingBottom: '8px' }}
+                        className="adm-col-check"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <button
                           type="button"
-                          className={`repo-row-checkbox${isSelected ? ' is-checked' : ''}`}
+                          className="adm-check-btn"
                           onClick={() => toggleOne(doc.id)}
-                          aria-label={isSelected ? `Deselect ${doc.name}` : `Select ${doc.name}`}
+                          aria-label={
+                            isSelected ? `Deselect ${doc.name}` : `Select ${doc.name}`
+                          }
                           aria-pressed={isSelected}
                         >
                           <span
-                            className={`repo-checkbox-mark${isSelected ? ' is-checked' : ''}`}
+                            className={`adm-check${isSelected ? ' is-checked' : ''}`}
                             aria-hidden="true"
                           >
                             {isSelected ? <Check size={12} /> : null}
@@ -862,92 +822,55 @@ export const AdminLibrarySection: React.FC<Props> = ({
                         </button>
                       </td>
 
-                      <td
-                        className="nowrap"
-                        style={{
-                          paddingTop: '8px',
-                          paddingBottom: '8px',
-                          maxWidth: '280px',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                        }}
-                        title={doc.name}
-                      >
+                      <td className="adm-cell-title" title={doc.name}>
                         <strong>{doc.name}</strong>
                       </td>
 
-                      <td
-                        className="nowrap"
-                        style={{
-                          paddingTop: '8px',
-                          paddingBottom: '8px',
-                          maxWidth: '160px',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          color: '#475569',
-                        }}
-                        title={doc.author || '—'}
-                      >
+                      <td className="adm-cell-author" title={doc.author || '—'}>
                         {doc.author || '—'}
                       </td>
 
-                      <td className="nowrap" style={{ paddingTop: '8px', paddingBottom: '8px' }}>
-                        <span className="category">{doc.category || 'Uncategorized'}</span>
+                      <td>
+                        <span className="adm-chip">
+                          {doc.category || 'Uncategorized'}
+                        </span>
                       </td>
 
-                      <td className="nowrap" style={{ paddingTop: '8px', paddingBottom: '8px' }}>
-                        {formatBytes(doc.size)}
-                      </td>
+                      <td className="adm-muted">{formatBytes(doc.size)}</td>
 
                       <td
-                        className="nowrap"
-                        style={{
-                          paddingTop: '8px',
-                          paddingBottom: '8px',
-                          textAlign: 'right',
-                          position: 'relative',
-                        }}
+                        className="adm-right adm-cell-actions"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <button
                           type="button"
-                          className="secondary"
+                          className={`adm-dots-btn${isMenuOpen ? ' is-open' : ''}`}
                           disabled={isBusy}
                           aria-haspopup="menu"
                           aria-expanded={isMenuOpen}
-                          aria-label={`Actions for ${doc.name}`}
+                          aria-label={`Open actions for ${doc.name}`}
                           onClick={() =>
-                            setOpenActionDocId((prev) => (prev === doc.id ? null : doc.id))
+                            setOpenActionDocId((prev) =>
+                              prev === doc.id ? null : doc.id
+                            )
                           }
                         >
                           {busyActionId === doc.id ? (
-                            <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                            <Loader2
+                              size={15}
+                              className="animate-spin"
+                              aria-hidden="true"
+                            />
                           ) : (
-                            <MoreHorizontal size={14} aria-hidden="true" />
+                            <MoreVertical size={16} aria-hidden="true" />
                           )}
-                          <span>Actions</span>
                         </button>
 
                         {isMenuOpen && (
                           <div
                             role="menu"
                             aria-label={`Row actions for ${doc.name}`}
-                            style={{
-                              position: 'absolute',
-                              right: '10px',
-                              top: 'calc(100% - 4px)',
-                              zIndex: 30,
-                              minWidth: '152px',
-                              background: '#FFFFFF',
-                              border: '1px solid #CBD5E1',
-                              borderRadius: '4px',
-                              boxShadow: '0 8px 20px rgba(15, 23, 42, 0.12)',
-                              padding: '4px',
-                              display: 'flex',
-                              flexDirection: 'column',
-                              gap: '2px',
-                              textAlign: 'left',
-                            }}
+                            className="adm-menu"
                           >
                             <button
                               type="button"
@@ -957,117 +880,45 @@ export const AdminLibrarySection: React.FC<Props> = ({
                                 setOpenActionDocId(null);
                                 setRelatedTargetDoc(doc);
                               }}
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '8px',
-                                width: '100%',
-                                padding: '6px 8px',
-                                fontSize: '12px',
-                                background: 'transparent',
-                                border: 'none',
-                                borderRadius: '3px',
-                                cursor: 'pointer',
-                                color: '#0F172A',
-                              }}
                             >
-                              <Sparkles size={13} aria-hidden="true" />
-                              <span>Related</span>
+                              Related books
                             </button>
-
                             <button
                               type="button"
                               role="menuitem"
                               disabled={isBusy}
                               onClick={() => void handlePreview(doc)}
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '8px',
-                                width: '100%',
-                                padding: '6px 8px',
-                                fontSize: '12px',
-                                background: 'transparent',
-                                border: 'none',
-                                borderRadius: '3px',
-                                cursor: 'pointer',
-                                color: '#0F172A',
-                              }}
                             >
-                              <Eye size={13} aria-hidden="true" />
-                              <span>View</span>
+                              View
                             </button>
-
                             <button
                               type="button"
                               role="menuitem"
                               disabled={isBusy}
                               onClick={() => void handleDownload(doc)}
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '8px',
-                                width: '100%',
-                                padding: '6px 8px',
-                                fontSize: '12px',
-                                background: 'transparent',
-                                border: 'none',
-                                borderRadius: '3px',
-                                cursor: 'pointer',
-                                color: '#0F172A',
-                              }}
                             >
-                              <Download size={13} aria-hidden="true" />
-                              <span>Download</span>
+                              Download
                             </button>
-
                             <button
                               type="button"
                               role="menuitem"
                               disabled={isBusy}
                               onClick={() => openEditModal(doc)}
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '8px',
-                                width: '100%',
-                                padding: '6px 8px',
-                                fontSize: '12px',
-                                background: 'transparent',
-                                border: 'none',
-                                borderRadius: '3px',
-                                cursor: 'pointer',
-                                color: '#0F172A',
-                              }}
                             >
-                              <Edit3 size={13} aria-hidden="true" />
-                              <span>Edit</span>
+                              Edit
                             </button>
-
+                            <span className="adm-menu-rule" />
                             <button
                               type="button"
                               role="menuitem"
+                              className="is-danger"
                               disabled={isBusy}
                               onClick={() => {
                                 setOpenActionDocId(null);
                                 setDeletingDoc(doc);
                               }}
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '8px',
-                                width: '100%',
-                                padding: '6px 8px',
-                                fontSize: '12px',
-                                background: 'transparent',
-                                border: 'none',
-                                borderRadius: '3px',
-                                cursor: 'pointer',
-                                color: '#B91C1C',
-                              }}
                             >
-                              <Trash2 size={13} aria-hidden="true" />
-                              <span>Delete</span>
+                              Delete
                             </button>
                           </div>
                         )}
@@ -1080,28 +931,17 @@ export const AdminLibrarySection: React.FC<Props> = ({
           </table>
         </div>
 
-        {/* Pagination Bar */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '12px',
-            flexWrap: 'wrap',
-            padding: '10px 14px',
-            borderTop: '1px solid #E2E8F0',
-            background: '#F8FAFC',
-            fontSize: '12px',
-          }}
-        >
-          <span style={{ color: '#475569' }}>
+        {/* Pagination */}
+        <div className="adm-pager">
+          <span className="adm-muted">
             Showing {rangeStart}–{rangeEnd} of {filteredDocuments.length}
           </span>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: '#475569' }}>
+          <div className="adm-pager-controls">
+            <label className="adm-rows">
               <span>Rows</span>
               <select
+                className="adm-select adm-select-small"
                 value={pageSize}
                 onChange={(e) => setPageSize(Number(e.target.value))}
                 aria-label="Rows per page"
@@ -1112,59 +952,62 @@ export const AdminLibrarySection: React.FC<Props> = ({
               </select>
             </label>
 
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-              <button
-                type="button"
-                className="secondary"
-                disabled={safeCurrentPage <= 1 || isLoadingDocs}
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                aria-label="Previous page"
-              >
-                <ChevronLeft size={14} aria-hidden="true" />
-                <span>Prev</span>
-              </button>
+            <button
+              type="button"
+              className="adm-btn adm-btn-small"
+              disabled={safeCurrentPage <= 1 || isLoadingDocs}
+              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              aria-label="Previous page"
+            >
+              <ChevronLeft size={14} aria-hidden="true" />
+              <span>Prev</span>
+            </button>
 
-              <span style={{ padding: '0 6px', fontWeight: 600, color: '#0F172A' }}>
-                Page {safeCurrentPage} of {totalPages}
-              </span>
+            <span className="adm-page-label">
+              Page {safeCurrentPage} of {totalPages}
+            </span>
 
-              <button
-                type="button"
-                className="secondary"
-                disabled={safeCurrentPage >= totalPages || isLoadingDocs}
-                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                aria-label="Next page"
-              >
-                <span>Next</span>
-                <ChevronRight size={14} aria-hidden="true" />
-              </button>
-            </div>
+            <button
+              type="button"
+              className="adm-btn adm-btn-small"
+              disabled={safeCurrentPage >= totalPages || isLoadingDocs}
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              aria-label="Next page"
+            >
+              <span>Next</span>
+              <ChevronRight size={14} aria-hidden="true" />
+            </button>
           </div>
         </div>
       </section>
 
-      {/* Related Books Recommendation Modal */}
+      {/* Related books modal */}
       {relatedTargetDoc && (
         <div
-          className="modal-backdrop"
+          className="adm-backdrop"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setRelatedTargetDoc(null);
           }}
         >
           <section
-            className="repo-modal"
+            className="adm-modal"
             style={{ width: 'min(620px, 100%)' }}
             role="dialog"
             aria-modal="true"
             aria-labelledby="related-books-modal-title"
           >
-            <header>
-              <strong id="related-books-modal-title">
-                <Sparkles size={15} aria-hidden="true" />
-                RELATED BOOKS · CROSS-PROGRAM DISCOVERY
-              </strong>
+            <header className="adm-modal-head">
+              <div>
+                <h2 id="related-books-modal-title">
+                  Related to &ldquo;{relatedTargetDoc.name}&rdquo;
+                </h2>
+                <p>
+                  Books sharing program badges across adjacent categories or matching topic tags.
+                </p>
+              </div>
               <button
                 type="button"
+                className="adm-close"
                 onClick={() => setRelatedTargetDoc(null)}
                 aria-label="Close modal"
               >
@@ -1172,71 +1015,53 @@ export const AdminLibrarySection: React.FC<Props> = ({
               </button>
             </header>
 
-            <div className="modal-body">
-              <small>BASED ON SHARED PROGRAMS, TAGS &amp; CATEGORIES</small>
-              <h2>Related to &ldquo;{relatedTargetDoc.name}&rdquo;</h2>
-              <p>
-                Surfaces books sharing program badges across adjacent categories or matching topic tags.
-              </p>
-
+            <div className="adm-modal-body">
               {relatedMatches.length === 0 ? (
-                <div style={{ padding: '14px', fontSize: '12px', color: '#64748B' }}>
+                <p className="adm-muted">
                   No related books found yet. Add program badges or topic tags to more PDFs to link recommendations.
-                </div>
+                </p>
               ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '12px' }}>
-                  {relatedMatches.map(({ doc: rel, reasonSummary, isAdjacentProgramMatch }) => (
-                    <div
-                      key={rel.id}
-                      style={{
-                        border: '1px solid #CBD5E1',
-                        borderRadius: '2px',
-                        padding: '10px 12px',
-                        background: '#FFFFFF',
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        gap: '12px',
-                      }}
-                    >
-                      <div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                          <strong>{rel.name}</strong>
-                          <span className="category">{rel.category || 'Uncategorized'}</span>
-                          {isAdjacentProgramMatch && (
-                            <span
-                              className="category"
-                              style={{ background: '#ECFDF5', color: '#065F46' }}
-                            >
-                              Adjacent Category Match
+                <ul className="adm-related">
+                  {relatedMatches.map(
+                    ({ doc: rel, reasonSummary, isAdjacentProgramMatch }) => (
+                      <li key={rel.id}>
+                        <div>
+                          <div className="adm-related-title">
+                            <strong>{rel.name}</strong>
+                            <span className="adm-chip">
+                              {rel.category || 'Uncategorized'}
                             </span>
-                          )}
+                            {isAdjacentProgramMatch && (
+                              <span className="adm-chip adm-chip-green">
+                                Adjacent category match
+                              </span>
+                            )}
+                          </div>
+                          <span className="adm-related-reason">
+                            {reasonSummary}
+                          </span>
                         </div>
-                        <div style={{ fontSize: '11px', color: '#475569', marginTop: '4px' }}>
-                          {reasonSummary}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        className="secondary"
-                        onClick={() => {
-                          setRelatedTargetDoc(null);
-                          void handlePreview(rel);
-                        }}
-                      >
-                        <Eye size={13} />
-                        <span>View</span>
-                      </button>
-                    </div>
-                  ))}
-                </div>
+                        <button
+                          type="button"
+                          className="adm-link"
+                          onClick={() => {
+                            setRelatedTargetDoc(null);
+                            void handlePreview(rel);
+                          }}
+                        >
+                          View
+                        </button>
+                      </li>
+                    )
+                  )}
+                </ul>
               )}
             </div>
 
-            <footer>
+            <footer className="adm-modal-foot">
               <button
                 type="button"
-                className="secondary"
+                className="adm-btn"
                 onClick={() => setRelatedTargetDoc(null)}
               >
                 Close
@@ -1256,10 +1081,10 @@ export const AdminLibrarySection: React.FC<Props> = ({
         onSubmitUpload={handleUploadSubmit}
       />
 
-      {/* Edit Document Modal */}
+      {/* Edit document modal */}
       {editingDoc && (
         <div
-          className="modal-backdrop"
+          className="adm-backdrop"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget && !isSavingEdit) {
               setEditingDoc(null);
@@ -1267,19 +1092,20 @@ export const AdminLibrarySection: React.FC<Props> = ({
           }}
         >
           <section
-            className="repo-modal"
+            className="adm-modal"
             style={{ width: 'min(580px, 100%)' }}
             role="dialog"
             aria-modal="true"
             aria-labelledby="edit-doc-modal-title"
           >
-            <header>
-              <strong id="edit-doc-modal-title">
-                <Edit3 size={15} aria-hidden="true" />
-                UPDATE BOOK METADATA
-              </strong>
+            <header className="adm-modal-head">
+              <div>
+                <h2 id="edit-doc-modal-title">Edit document</h2>
+                <p>Update title, category, informational program badges, or tags.</p>
+              </div>
               <button
                 type="button"
+                className="adm-close"
                 onClick={() => setEditingDoc(null)}
                 disabled={isSavingEdit}
                 aria-label="Close modal"
@@ -1288,29 +1114,23 @@ export const AdminLibrarySection: React.FC<Props> = ({
               </button>
             </header>
 
-            <div className="modal-body">
-              <small>CATALOG &amp; RECOMMENDATION METADATA</small>
-              <h2>Edit Document</h2>
-              <p>Update title, category, informational program badges, or tags.</p>
-
+            <div className="adm-modal-body">
               {editError && (
-                <div role="alert" className="repo-alert-error">
-                  <AlertCircle size={14} aria-hidden="true" />
-                  <span>{editError}</span>
+                <div role="alert" className="adm-alert">
+                  {editError}
                 </div>
               )}
 
-              <form id="edit-doc-form" onSubmit={handleSaveEdit} className="repo-form">
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-                    gap: '12px',
-                  }}
-                >
-                  <label className="repo-field">
-                    <span>Document Title</span>
+              <form
+                id="edit-doc-form"
+                onSubmit={handleSaveEdit}
+                className="adm-form"
+              >
+                <div className="adm-form-row">
+                  <label className="adm-field">
+                    <span>Document title</span>
                     <input
+                      className="adm-input"
                       type="text"
                       required
                       autoFocus
@@ -1320,9 +1140,10 @@ export const AdminLibrarySection: React.FC<Props> = ({
                     />
                   </label>
 
-                  <label className="repo-field">
+                  <label className="adm-field">
                     <span>Author</span>
                     <input
+                      className="adm-input"
                       type="text"
                       value={editAuthor}
                       onChange={(e) => setEditAuthor(e.target.value)}
@@ -1331,9 +1152,10 @@ export const AdminLibrarySection: React.FC<Props> = ({
                   </label>
                 </div>
 
-                <label className="repo-field">
-                  <span>Category (From Database)</span>
+                <label className="adm-field">
+                  <span>Category (from database)</span>
                   <select
+                    className="adm-select"
                     value={editCategory}
                     onChange={(e) => setEditCategory(e.target.value)}
                     disabled={isSavingEdit}
@@ -1346,9 +1168,10 @@ export const AdminLibrarySection: React.FC<Props> = ({
                   </select>
                 </label>
 
-                <label className="repo-field">
-                  <span>Program Badges (Comma-separated · informational)</span>
+                <label className="adm-field">
+                  <span>Program badges (comma-separated · informational)</span>
                   <input
+                    className="adm-input"
                     type="text"
                     placeholder="e.g. Cyber Security, Networking"
                     value={editProgramsText}
@@ -1357,9 +1180,10 @@ export const AdminLibrarySection: React.FC<Props> = ({
                   />
                 </label>
 
-                <label className="repo-field">
-                  <span>Tags (Comma-separated)</span>
+                <label className="adm-field">
+                  <span>Tags (comma-separated)</span>
                   <input
+                    className="adm-input"
                     type="text"
                     placeholder="e.g. tcp-ip, firewalls, cryptography"
                     value={editTagsText}
@@ -1368,9 +1192,10 @@ export const AdminLibrarySection: React.FC<Props> = ({
                   />
                 </label>
 
-                <label className="repo-field">
-                  <span>Summary / Notes</span>
+                <label className="adm-field">
+                  <span>Summary / notes</span>
                   <input
+                    className="adm-input"
                     type="text"
                     value={editDescription}
                     onChange={(e) => setEditDescription(e.target.value)}
@@ -1380,10 +1205,10 @@ export const AdminLibrarySection: React.FC<Props> = ({
               </form>
             </div>
 
-            <footer>
+            <footer className="adm-modal-foot">
               <button
                 type="button"
-                className="secondary"
+                className="adm-btn"
                 onClick={() => setEditingDoc(null)}
                 disabled={isSavingEdit}
               >
@@ -1392,30 +1217,23 @@ export const AdminLibrarySection: React.FC<Props> = ({
               <button
                 type="submit"
                 form="edit-doc-form"
-                className="primary"
+                className="adm-btn adm-btn-primary"
                 disabled={isSavingEdit || !editName.trim()}
               >
-                {isSavingEdit ? (
-                  <>
-                    <Loader2 size={13} className="animate-spin" aria-hidden="true" />
-                    <span>Saving...</span>
-                  </>
-                ) : (
-                  <>
-                    <Check size={13} aria-hidden="true" />
-                    <span>Save Changes</span>
-                  </>
+                {isSavingEdit && (
+                  <Loader2 size={13} className="animate-spin" aria-hidden="true" />
                 )}
+                <span>{isSavingEdit ? 'Saving...' : 'Save changes'}</span>
               </button>
             </footer>
           </section>
         </div>
       )}
 
-      {/* Single Delete Confirmation Modal */}
+      {/* Single delete confirmation */}
       {deletingDoc && (
         <div
-          className="modal-backdrop"
+          className="adm-backdrop"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget && !isDeletingDoc) {
               setDeletingDoc(null);
@@ -1423,19 +1241,25 @@ export const AdminLibrarySection: React.FC<Props> = ({
           }}
         >
           <section
-            className="repo-modal"
+            className="adm-modal"
             style={{ width: 'min(460px, 100%)' }}
             role="dialog"
             aria-modal="true"
             aria-labelledby="delete-doc-modal-title"
           >
-            <header>
-              <strong id="delete-doc-modal-title">
-                <Trash2 size={15} aria-hidden="true" />
-                DELETE DOCUMENT
-              </strong>
+            <header className="adm-modal-head">
+              <div>
+                <h2 id="delete-doc-modal-title">
+                  Delete &ldquo;{deletingDoc.name}&rdquo;?
+                </h2>
+                <p>
+                  Remove <strong>{deletingDoc.filename}</strong> (
+                  {formatBytes(deletingDoc.size)}) from the library catalog.
+                </p>
+              </div>
               <button
                 type="button"
+                className="adm-close"
                 onClick={() => setDeletingDoc(null)}
                 disabled={isDeletingDoc}
                 aria-label="Close modal"
@@ -1444,18 +1268,10 @@ export const AdminLibrarySection: React.FC<Props> = ({
               </button>
             </header>
 
-            <div className="modal-body">
-              <small>PERMANENT REMOVAL</small>
-              <h2>Delete &ldquo;{deletingDoc.name}&rdquo;?</h2>
-              <p>
-                Remove <strong>{deletingDoc.filename}</strong> ({formatBytes(deletingDoc.size)}) from the library catalog.
-              </p>
-            </div>
-
-            <footer>
+            <footer className="adm-modal-foot">
               <button
                 type="button"
-                className="secondary"
+                className="adm-btn"
                 onClick={() => setDeletingDoc(null)}
                 disabled={isDeletingDoc}
               >
@@ -1463,31 +1279,24 @@ export const AdminLibrarySection: React.FC<Props> = ({
               </button>
               <button
                 type="button"
-                className="primary"
+                className="adm-btn adm-btn-danger"
                 disabled={isDeletingDoc}
                 onClick={() => void handleConfirmDelete()}
               >
-                {isDeletingDoc ? (
-                  <>
-                    <Loader2 size={13} className="animate-spin" aria-hidden="true" />
-                    <span>Deleting...</span>
-                  </>
-                ) : (
-                  <>
-                    <Trash2 size={13} aria-hidden="true" />
-                    <span>Delete Document</span>
-                  </>
+                {isDeletingDoc && (
+                  <Loader2 size={13} className="animate-spin" aria-hidden="true" />
                 )}
+                <span>{isDeletingDoc ? 'Deleting...' : 'Delete document'}</span>
               </button>
             </footer>
           </section>
         </div>
       )}
 
-      {/* Bulk Delete Confirmation Modal */}
+      {/* Bulk delete confirmation */}
       {isBulkDeleteModalOpen && (
         <div
-          className="modal-backdrop"
+          className="adm-backdrop"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget && !isBulkDeleting) {
               setIsBulkDeleteModalOpen(false);
@@ -1495,19 +1304,28 @@ export const AdminLibrarySection: React.FC<Props> = ({
           }}
         >
           <section
-            className="repo-modal"
+            className="adm-modal"
             style={{ width: 'min(480px, 100%)' }}
             role="dialog"
             aria-modal="true"
             aria-labelledby="bulk-delete-doc-title"
           >
-            <header>
-              <strong id="bulk-delete-doc-title">
-                <Trash2 size={15} aria-hidden="true" />
-                BULK DELETE DOCUMENTS
-              </strong>
+            <header className="adm-modal-head">
+              <div>
+                <h2 id="bulk-delete-doc-title">
+                  Delete {selectedDocuments.length} documents?
+                </h2>
+                <p>
+                  Permanently remove:{' '}
+                  <strong>
+                    {selectedDocuments.map((d) => d.name).join(', ')}
+                  </strong>
+                  .
+                </p>
+              </div>
               <button
                 type="button"
+                className="adm-close"
                 onClick={() => setIsBulkDeleteModalOpen(false)}
                 disabled={isBulkDeleting}
                 aria-label="Close modal"
@@ -1516,25 +1334,18 @@ export const AdminLibrarySection: React.FC<Props> = ({
               </button>
             </header>
 
-            <div className="modal-body">
-              <small>BATCH REMOVAL</small>
-              <h2>Delete {selectedDocuments.length} Documents?</h2>
-              <p>
-                Permanently remove: <strong>{selectedDocuments.map((d) => d.name).join(', ')}</strong>.
-              </p>
-
-              {bulkDeleteError && (
-                <div role="alert" className="repo-alert-error">
-                  <AlertCircle size={14} aria-hidden="true" />
-                  <span>{bulkDeleteError}</span>
+            {bulkDeleteError && (
+              <div className="adm-modal-body">
+                <div role="alert" className="adm-alert">
+                  {bulkDeleteError}
                 </div>
-              )}
-            </div>
+              </div>
+            )}
 
-            <footer>
+            <footer className="adm-modal-foot">
               <button
                 type="button"
-                className="secondary"
+                className="adm-btn"
                 onClick={() => setIsBulkDeleteModalOpen(false)}
                 disabled={isBulkDeleting}
               >
@@ -1542,118 +1353,77 @@ export const AdminLibrarySection: React.FC<Props> = ({
               </button>
               <button
                 type="button"
-                className="primary"
+                className="adm-btn adm-btn-danger"
                 disabled={isBulkDeleting}
                 onClick={() => void handleBulkDeleteConfirm()}
               >
-                {isBulkDeleting ? (
-                  <>
-                    <Loader2 size={13} className="animate-spin" aria-hidden="true" />
-                    <span>Deleting {selectedDocuments.length}...</span>
-                  </>
-                ) : (
-                  <>
-                    <Trash2 size={13} aria-hidden="true" />
-                    <span>Delete {selectedDocuments.length} Selected</span>
-                  </>
+                {isBulkDeleting && (
+                  <Loader2 size={13} className="animate-spin" aria-hidden="true" />
                 )}
+                <span>
+                  {isBulkDeleting
+                    ? `Deleting ${selectedDocuments.length}...`
+                    : `Delete ${selectedDocuments.length} selected`}
+                </span>
               </button>
             </footer>
           </section>
         </div>
       )}
 
-      {/* PDF Preview Modal with Related Books */}
+      {/* PDF preview modal */}
       {previewDoc && (
         <div
-          className="modal-backdrop"
+          className="adm-backdrop"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setPreviewDoc(null);
           }}
         >
           <section
-            className="repo-modal"
-            style={{
-              width: 'min(960px, 100%)',
-              height: '84vh',
-              display: 'flex',
-              flexDirection: 'column',
-            }}
+            className="adm-modal adm-modal-preview"
+            style={{ width: 'min(1000px, 100%)', height: '86vh' }}
             role="dialog"
             aria-modal="true"
             aria-label={previewDoc.doc.name}
           >
-            <header>
-              <strong>
-                <Eye size={15} aria-hidden="true" />
-                {previewDoc.doc.name}
-              </strong>
+            <header className="adm-modal-head">
+              <div>
+                <h2>{previewDoc.doc.name}</h2>
+              </div>
               <button
                 type="button"
+                className="adm-close"
                 onClick={() => setPreviewDoc(null)}
                 aria-label="Close preview"
               >
                 <X size={18} />
               </button>
             </header>
-            <div
-              className="modal-body"
-              style={{
-                flex: 1,
-                padding: 0,
-                display: 'grid',
-                gridTemplateColumns: 'minmax(0, 1fr) 260px',
-              }}
-            >
-              <iframe
-                src={previewDoc.blobUrl}
-                title={previewDoc.doc.name}
-                style={{ width: '100%', height: '100%', border: 'none' }}
-              />
-              <aside
-                style={{
-                  borderLeft: '1px solid #CBD5E1',
-                  padding: '12px',
-                  overflowY: 'auto',
-                  background: '#F8FAFC',
-                }}
-              >
-                <div style={{ fontSize: '11px', fontWeight: 'bold', marginBottom: '8px' }}>
-                  Related Books ({previewRelatedMatches.length})
-                </div>
+
+            <div className="adm-preview">
+              <iframe src={previewDoc.blobUrl} title={previewDoc.doc.name} />
+              <aside>
+                <strong>Related books ({previewRelatedMatches.length})</strong>
                 {previewRelatedMatches.length === 0 ? (
-                  <p style={{ fontSize: '11px', color: '#64748B' }}>
-                    No related books matched yet.
-                  </p>
+                  <p className="adm-muted">No related books matched yet.</p>
                 ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <ul>
                     {previewRelatedMatches.map(({ doc: item, reasonSummary }) => (
-                      <div
-                        key={item.id}
-                        style={{
-                          padding: '8px',
-                          background: '#FFFFFF',
-                          border: '1px solid #E2E8F0',
-                          borderRadius: '2px',
-                        }}
-                      >
-                        <div style={{ fontSize: '11px', fontWeight: 'bold' }}>{item.name}</div>
-                        <div style={{ fontSize: '10px', color: '#64748B', marginTop: '2px' }}>
-                          {item.category || 'Uncategorized'}
-                        </div>
-                        <div style={{ fontSize: '10px', color: '#334155', marginTop: '4px' }}>
-                          {reasonSummary}
-                        </div>
-                      </div>
+                      <li key={item.id}>
+                        <b>{item.name}</b>
+                        <span>{item.category || 'Uncategorized'}</span>
+                        <em>{reasonSummary}</em>
+                      </li>
                     ))}
-                  </div>
+                  </ul>
                 )}
               </aside>
             </div>
-            <footer>
+
+            <footer className="adm-modal-foot">
               <button
                 type="button"
-                className="secondary"
+                className="adm-btn"
                 onClick={() => setPreviewDoc(null)}
               >
                 Close
@@ -1662,6 +1432,825 @@ export const AdminLibrarySection: React.FC<Props> = ({
           </section>
         </div>
       )}
+
+      <style jsx>{`
+        .adm {
+          --navy: #0f294a;
+          --blue: #2678c8;
+          --blue-hover: #1b67ad;
+          --text: #26364b;
+          --muted: #718096;
+          --line: #e1e9f2;
+          --field-bg: #edf2f8;
+
+          display: flex;
+          flex-direction: column;
+          gap: 18px;
+          max-width: 100%;
+          color: var(--text);
+          font-family: Arial, Helvetica, sans-serif;
+          -webkit-font-smoothing: antialiased;
+        }
+
+        .adm *,
+        .adm *::before,
+        .adm *::after {
+          box-sizing: border-box;
+        }
+
+        .adm button,
+        .adm input,
+        .adm select {
+          font-family: inherit;
+        }
+
+        .adm button:focus-visible,
+        .adm select:focus-visible,
+        .adm input:focus-visible {
+          outline: 3px solid rgba(38, 120, 200, 0.45);
+          outline-offset: 2px;
+        }
+
+        /* Heading */
+
+        .adm-head {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          flex-wrap: wrap;
+          gap: 14px;
+        }
+
+        .adm-head h2 {
+          margin: 0;
+          color: var(--navy);
+          font-size: 24px;
+          font-weight: 700;
+          letter-spacing: -0.025em;
+          line-height: 1.2;
+        }
+
+        .adm-head-actions,
+        .adm-selection-actions {
+          display: flex;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: 10px;
+          flex-shrink: 0;
+        }
+
+        /* Buttons */
+
+        .adm-btn {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 7px;
+          height: 38px;
+          padding: 0 16px;
+          color: var(--navy);
+          background: #f7f9fc;
+          border: 1px solid #cbd5e1;
+          border-radius: 8px;
+          font-size: 12px;
+          font-weight: 700;
+          letter-spacing: 0.01em;
+          white-space: nowrap;
+          cursor: pointer;
+        }
+
+        .adm-btn:hover:not(:disabled) {
+          background: #eaf3fc;
+          border-color: var(--blue);
+        }
+
+        .adm-btn:disabled {
+          cursor: not-allowed;
+          opacity: 0.55;
+        }
+
+        .adm-btn-small {
+          height: 34px;
+          padding: 0 13px;
+          font-size: 12px;
+        }
+
+        .adm-btn-primary {
+          color: #ffffff;
+          background: var(--blue);
+          border-color: var(--blue);
+        }
+
+        .adm-btn-primary:hover:not(:disabled) {
+          background: var(--blue-hover);
+          border-color: var(--blue-hover);
+        }
+
+        .adm-btn-bulk-delete {
+          color: #ffffff;
+          background: #991b1b;
+          border-color: #7f1d1d;
+          box-shadow: 0 2px 6px rgba(127, 29, 29, 0.25);
+        }
+
+        .adm-btn-bulk-delete:hover:not(:disabled) {
+          color: #ffffff;
+          background: #7f1d1d;
+          border-color: #450a0a;
+        }
+
+        .adm-btn-danger {
+          color: #ffffff;
+          background: #dc2626;
+          border-color: #b91c1c;
+        }
+
+        .adm-btn-danger:hover:not(:disabled) {
+          background: #b91c1c;
+          border-color: #991b1b;
+        }
+
+        .adm-link {
+          align-self: center;
+          padding: 4px 2px;
+          color: var(--navy);
+          background: transparent;
+          border: 0;
+          border-bottom: 1px solid currentColor;
+          font-size: 12px;
+          font-weight: 700;
+          white-space: nowrap;
+          cursor: pointer;
+        }
+
+        .adm-link:hover {
+          color: var(--blue);
+        }
+
+        .adm-inline {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+        }
+
+        /* Filter bar */
+
+        .adm-tray {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: flex-end;
+          gap: 12px;
+          padding: 16px 18px;
+          background: linear-gradient(180deg, #f7f9fc 0%, #f0f5fa 100%);
+          border: 1px solid var(--line);
+          border-radius: 12px;
+        }
+
+        .adm-field {
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+          min-width: 0;
+        }
+
+        .adm-field > span {
+          color: var(--navy);
+          font-size: 12px;
+          font-weight: 700;
+        }
+
+        .adm-field-wide {
+          flex: 1 1 260px;
+        }
+
+        .adm-select,
+        .adm-input {
+          height: 38px;
+          padding: 0 12px;
+          color: var(--navy);
+          background: #edf2f8;
+          border: 1px solid #cbd5e1;
+          border-radius: 8px;
+          font-size: 13px;
+        }
+
+        .adm-input:focus,
+        .adm-select:focus {
+          outline: none;
+          background: #f7f9fc;
+          border-color: var(--blue);
+          box-shadow: 0 0 0 3px rgba(38, 120, 200, 0.16);
+        }
+
+        .adm-select {
+          padding-right: 32px;
+          background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2353647a' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
+          background-repeat: no-repeat;
+          background-position: right 11px center;
+          cursor: pointer;
+          appearance: none;
+          -webkit-appearance: none;
+        }
+
+        .adm-select:disabled,
+        .adm-input:disabled {
+          background: #e4ebf3;
+          color: #64748b;
+          cursor: not-allowed;
+        }
+
+        .adm-select-small {
+          height: 34px;
+          padding-left: 10px;
+          font-size: 12px;
+        }
+
+        .adm-search {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          height: 38px;
+          padding: 0 12px;
+          color: #53647a;
+          background: #edf2f8;
+          border: 1px solid #cbd5e1;
+          border-radius: 8px;
+        }
+
+        .adm-search:focus-within {
+          background: #f7f9fc;
+          border-color: var(--blue);
+          box-shadow: 0 0 0 3px rgba(38, 120, 200, 0.16);
+        }
+
+        .adm-search input {
+          flex: 1;
+          min-width: 0;
+          color: var(--navy);
+          background: transparent;
+          border: 0;
+          outline: 0;
+          font-size: 13px;
+        }
+
+        .adm-search input::placeholder {
+          color: #64748b;
+        }
+
+        /* Selection bar */
+
+        .adm-selection {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          flex-wrap: wrap;
+          gap: 12px;
+          padding: 12px 18px;
+          background: #eaf3fc;
+          border: 1px solid #c5daf0;
+          border-radius: 10px;
+        }
+
+        .adm-selection-info {
+          display: flex;
+          align-items: baseline;
+          flex-wrap: wrap;
+          gap: 8px;
+        }
+
+        .adm-selection strong {
+          color: var(--navy);
+          font-size: 13px;
+        }
+
+        .adm-selection span {
+          color: #53647a;
+          font-size: 12px;
+        }
+
+        .adm-alert {
+          padding: 12px 16px;
+          color: #991b1b;
+          background: #fef2f2;
+          border: 1px solid #fecaca;
+          border-radius: 10px;
+          font-size: 12px;
+          font-weight: 600;
+          line-height: 1.5;
+        }
+
+        /* Table */
+
+        .adm-table-card {
+          background: linear-gradient(180deg, #f7f9fc 0%, #f0f5fa 100%);
+          border: 1px solid var(--line);
+          border-radius: 12px;
+          overflow: visible;
+        }
+
+        .adm-table-head {
+          display: flex;
+          align-items: baseline;
+          justify-content: space-between;
+          padding: 14px 20px;
+          background: #edf2f8;
+          border-bottom: 1px solid var(--line);
+          border-radius: 12px 12px 0 0;
+        }
+
+        .adm-table-head strong {
+          color: var(--navy);
+          font-size: 14px;
+        }
+
+        .adm-table-head span {
+          color: var(--muted);
+          font-size: 12px;
+        }
+
+        .adm-table-wrap {
+          width: 100%;
+        }
+
+        .adm-table {
+          width: 100%;
+          border-collapse: collapse;
+          font-size: 13px;
+        }
+
+        .adm-table th {
+          padding: 11px 16px;
+          color: #53647a;
+          background: #f2f6fb;
+          border-bottom: 1px solid var(--line);
+          font-size: 11px;
+          font-weight: 700;
+          letter-spacing: 0.06em;
+          text-align: left;
+          text-transform: uppercase;
+          white-space: nowrap;
+        }
+
+        .adm-table td {
+          padding: 12px 16px;
+          border-bottom: 1px solid var(--line);
+          white-space: nowrap;
+          vertical-align: middle;
+        }
+
+        .adm-right {
+          text-align: right !important;
+        }
+
+        .adm-col-check {
+          width: 46px;
+          padding-right: 0 !important;
+        }
+
+        .adm-row {
+          cursor: pointer;
+        }
+
+        .adm-row:hover {
+          background: #edf2f8;
+        }
+
+        .adm-row.is-selected {
+          background: #e4effb;
+        }
+
+        .adm-cell-title {
+          max-width: 320px;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+
+        .adm-cell-title strong {
+          color: var(--navy);
+        }
+
+        .adm-cell-author {
+          max-width: 180px;
+          overflow: hidden;
+          color: var(--text);
+          text-overflow: ellipsis;
+        }
+
+        .adm-cell-actions {
+          position: relative;
+        }
+
+        .adm-muted {
+          color: var(--muted);
+          font-size: 12px;
+        }
+
+        .adm-empty {
+          padding: 40px 16px !important;
+          color: var(--muted);
+          text-align: center;
+          white-space: normal !important;
+        }
+
+        .adm-chip {
+          display: inline-block;
+          padding: 4px 11px;
+          color: var(--navy);
+          background: #edf2f8;
+          border: 1px solid #cbd5e1;
+          border-radius: 999px;
+          font-size: 11px;
+          font-weight: 600;
+        }
+
+        .adm-chip-green {
+          color: #065f46;
+          background: #ecfdf5;
+          border-color: #a7f3d0;
+        }
+
+        /* Checkbox */
+
+        .adm-check-btn {
+          display: inline-flex;
+          padding: 4px;
+          background: transparent;
+          border: 0;
+          cursor: pointer;
+        }
+
+        .adm-check {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 18px;
+          height: 18px;
+          color: #ffffff;
+          background: #f7f9fc;
+          border: 1.5px solid #94a3b8;
+          border-radius: 4px;
+        }
+
+        .adm-check.is-checked,
+        .adm-check.is-partial {
+          background: var(--blue);
+          border-color: var(--blue);
+        }
+
+        .adm-check i {
+          width: 9px;
+          height: 2px;
+          background: #ffffff;
+          border-radius: 1px;
+        }
+
+        /* Vertical 3-dots trigger + menu */
+
+        .adm-dots-btn {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 34px;
+          height: 34px;
+          padding: 0;
+          color: var(--navy);
+          background: transparent;
+          border: 1px solid transparent;
+          border-radius: 8px;
+          cursor: pointer;
+        }
+
+        .adm-dots-btn:hover:not(:disabled),
+        .adm-dots-btn.is-open {
+          background: #edf2f8;
+          border-color: #cbd5e1;
+        }
+
+        .adm-dots-btn:disabled {
+          opacity: 0.5;
+          cursor: not-allowed;
+        }
+
+        .adm-menu {
+          position: absolute;
+          top: calc(100% + 2px);
+          right: 16px;
+          z-index: 30;
+          display: flex;
+          flex-direction: column;
+          gap: 2px;
+          min-width: 168px;
+          padding: 6px;
+          text-align: left;
+          background: #f7f9fc;
+          border: 1px solid #cbd5e1;
+          border-radius: 10px;
+          box-shadow: 0 12px 26px rgba(15, 41, 74, 0.16);
+        }
+
+        .adm-menu button {
+          width: 100%;
+          padding: 8px 12px;
+          color: var(--navy);
+          background: transparent;
+          border: 0;
+          border-radius: 6px;
+          font-size: 12px;
+          font-weight: 600;
+          text-align: left;
+          cursor: pointer;
+        }
+
+        .adm-menu button:hover:not(:disabled) {
+          background: #eaf3fc;
+        }
+
+        .adm-menu button.is-danger {
+          color: #b91c1c;
+        }
+
+        .adm-menu button.is-danger:hover:not(:disabled) {
+          background: #fef2f2;
+        }
+
+        .adm-menu-rule {
+          height: 1px;
+          margin: 4px 0;
+          background: var(--line);
+        }
+
+        /* Pagination */
+
+        .adm-pager {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          flex-wrap: wrap;
+          gap: 12px;
+          padding: 12px 20px;
+          background: #edf2f8;
+          border-radius: 0 0 12px 12px;
+        }
+
+        .adm-pager-controls {
+          display: flex;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: 8px;
+        }
+
+        .adm-rows {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          color: var(--muted);
+          font-size: 12px;
+        }
+
+        .adm-page-label {
+          padding: 0 4px;
+          color: var(--navy);
+          font-size: 12px;
+          font-weight: 700;
+        }
+
+        /* Modals */
+
+        .adm-backdrop {
+          position: fixed;
+          inset: 0;
+          z-index: 100;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 20px;
+          background: rgba(15, 35, 59, 0.48);
+        }
+
+        .adm-modal {
+          display: flex;
+          flex-direction: column;
+          max-height: calc(100vh - 40px);
+          overflow: hidden;
+          background: linear-gradient(180deg, #f7f9fc 0%, #f0f5fa 100%);
+          border: 1px solid #ffffff;
+          border-radius: 16px;
+          box-shadow: 0 24px 60px rgba(15, 41, 74, 0.24);
+        }
+
+        .adm-modal-head {
+          display: flex;
+          align-items: flex-start;
+          justify-content: space-between;
+          gap: 16px;
+          padding: 18px 24px;
+          background: #edf2f8;
+          border-bottom: 1px solid var(--line);
+        }
+
+        .adm-modal-head h2 {
+          margin: 0;
+          color: var(--navy);
+          font-size: 18px;
+          font-weight: 700;
+          line-height: 1.25;
+          overflow-wrap: anywhere;
+        }
+
+        .adm-modal-head p {
+          margin: 6px 0 0;
+          color: var(--muted);
+          font-size: 12px;
+          line-height: 1.6;
+          overflow-wrap: anywhere;
+        }
+
+        .adm-close {
+          flex-shrink: 0;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 36px;
+          height: 36px;
+          color: #53647a;
+          background: linear-gradient(145deg, #ffffff 0%, #eef3f9 100%);
+          border: 1px solid #ffffff;
+          border-radius: 10px;
+          box-shadow: 3px 4px 9px rgba(15, 41, 74, 0.1), -2px -2px 6px #ffffff;
+          cursor: pointer;
+          transition: color 0.18s ease, transform 0.18s ease;
+        }
+
+        .adm-close:hover:not(:disabled) {
+          color: #b42318;
+          transform: translateY(-1px);
+        }
+
+        .adm-close:disabled {
+          opacity: 0.5;
+          cursor: not-allowed;
+        }
+
+        .adm-modal-body {
+          padding: 20px 24px;
+          overflow-y: auto;
+        }
+
+        .adm-modal-foot {
+          display: flex;
+          justify-content: flex-end;
+          gap: 10px;
+          padding: 14px 24px;
+          background: #edf2f8;
+          border-top: 1px solid var(--line);
+        }
+
+        .adm-form {
+          display: flex;
+          flex-direction: column;
+          gap: 16px;
+        }
+
+        .adm-form-row {
+          display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+          gap: 14px;
+        }
+
+        .adm-related {
+          margin: 0;
+          padding: 0;
+          list-style: none;
+        }
+
+        .adm-related li {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 14px;
+          padding: 12px 0;
+          border-top: 1px solid var(--line);
+        }
+
+        .adm-related li:first-child {
+          border-top: 0;
+          padding-top: 0;
+        }
+
+        .adm-related-title {
+          display: flex;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: 8px;
+        }
+
+        .adm-related-title strong {
+          color: var(--navy);
+          font-size: 13px;
+        }
+
+        .adm-related-reason {
+          display: block;
+          margin-top: 4px;
+          color: var(--muted);
+          font-size: 12px;
+          line-height: 1.5;
+        }
+
+        /* Preview */
+
+        .adm-modal-preview {
+          max-height: calc(100vh - 40px);
+        }
+
+        .adm-preview {
+          flex: 1;
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) 270px;
+          min-height: 0;
+        }
+
+        .adm-preview iframe {
+          width: 100%;
+          height: 100%;
+          border: 0;
+          background: #ffffff;
+        }
+
+        .adm-preview aside {
+          padding: 16px;
+          overflow-y: auto;
+          background: #edf2f8;
+          border-left: 1px solid var(--line);
+        }
+
+        .adm-preview aside > strong {
+          display: block;
+          margin-bottom: 10px;
+          color: var(--navy);
+          font-size: 13px;
+        }
+
+        .adm-preview aside ul {
+          margin: 0;
+          padding: 0;
+          list-style: none;
+        }
+
+        .adm-preview aside li {
+          padding: 10px 0;
+          border-top: 1px solid var(--line);
+        }
+
+        .adm-preview aside b {
+          display: block;
+          color: var(--navy);
+          font-size: 12px;
+        }
+
+        .adm-preview aside span {
+          display: block;
+          margin-top: 2px;
+          color: var(--muted);
+          font-size: 11px;
+        }
+
+        .adm-preview aside em {
+          display: block;
+          margin-top: 4px;
+          color: var(--text);
+          font-size: 11px;
+          font-style: normal;
+          line-height: 1.45;
+        }
+
+        /* Responsive */
+
+        @media (max-width: 960px) {
+          .adm-table-wrap {
+            overflow-x: auto;
+          }
+        }
+
+        @media (max-width: 720px) {
+          .adm-modal-head,
+          .adm-modal-body,
+          .adm-modal-foot {
+            padding-left: 16px;
+            padding-right: 16px;
+          }
+
+          .adm-preview {
+            grid-template-columns: 1fr;
+            grid-template-rows: minmax(0, 1fr) 160px;
+          }
+
+          .adm-preview aside {
+            border-left: 0;
+            border-top: 1px solid var(--line);
+          }
+        }
+      `}</style>
     </div>
   );
 };

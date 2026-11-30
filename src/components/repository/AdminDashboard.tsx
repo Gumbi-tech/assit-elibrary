@@ -1,12 +1,16 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import {
   AlertCircle,
   BookOpen,
+  ChevronDown,
+  FileUp,
   FolderKanban,
+  FolderPlus,
   ShieldCheck,
+  UserPlus,
   Users,
   X,
 } from 'lucide-react';
@@ -31,13 +35,15 @@ export const AdminDashboard: React.FC<Props> = ({
   onLogout,
   onNavigateHome,
 }) => {
-  const { users, logout } = useAuth();
+  const { logout } = useAuth();
 
+  // Active workspace view ('users' | 'categories' | 'library')
   const [activeTab, setActiveTab] = useState<AdminTab>('users');
   const [headerSearch, setHeaderSearch] = useState('');
-  const [docCount, setDocCount] = useState<number>(0);
+  const [isQuickMenuOpen, setIsQuickMenuOpen] = useState(false);
+  const quickMenuRef = useRef<HTMLDivElement>(null);
 
-  // Signals to trigger on-demand modals from PortalHeader
+  // Explicit click-only signals (never incremented on tab switch)
   const [openCategorySignal, setOpenCategorySignal] = useState(0);
   const [openUploadSignal, setOpenUploadSignal] = useState(0);
   const [openUserSignal, setOpenUserSignal] = useState(0);
@@ -54,6 +60,24 @@ export const AdminDashboard: React.FC<Props> = ({
   const notify = useCallback((type: 'success' | 'error', message: string) => {
     setFeedback({ type, message });
   }, []);
+
+  useEffect(() => {
+    if (!isQuickMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsQuickMenuOpen(false);
+    };
+    const onClickOutside = (e: MouseEvent) => {
+      if (quickMenuRef.current && !quickMenuRef.current.contains(e.target as Node)) {
+        setIsQuickMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('mousedown', onClickOutside);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('mousedown', onClickOutside);
+    };
+  }, [isQuickMenuOpen]);
 
   const loadCategories = useCallback(async () => {
     setIsLoadingCategories(true);
@@ -170,7 +194,6 @@ export const AdminDashboard: React.FC<Props> = ({
     async (items: LibraryCategoryItem[]): Promise<{ ok: boolean; error?: string }> => {
       if (items.length === 0) return { ok: false, error: 'No categories selected.' };
       try {
-        // Supports either a bulk endpoint or individual DELETE calls
         const bulkRes = await fetch('/api/categories/bulk-delete', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -206,11 +229,28 @@ export const AdminDashboard: React.FC<Props> = ({
     [loadCategories, notify]
   );
 
+  // Switch active view only; never triggers creation modals
+  const handleTabSwitch = (tab: AdminTab) => {
+    setActiveTab(tab);
+  };
+
+  // Trigger creation/upload modal only when explicitly clicked from menu
+  const handleQuickAction = (target: AdminTab) => {
+    setIsQuickMenuOpen(false);
+    setActiveTab(target);
+    if (target === 'users') {
+      setOpenUserSignal((n) => n + 1);
+    } else if (target === 'categories') {
+      setOpenCategorySignal((n) => n + 1);
+    } else {
+      setOpenUploadSignal((n) => n + 1);
+    }
+  };
+
   const dbCategoryNames = useMemo(() => categories.map((c) => c.name), [categories]);
-  const activeUsersCount = useMemo(() => users.filter((u) => u.isActive).length, [users]);
 
   return (
-    <div className="repo-page">
+    <div className="repo-page adm-shell">
       <PortalHeader
         appName="Digital Resource Library"
         workspaceName="Open Library Administration"
@@ -233,104 +273,108 @@ export const AdminDashboard: React.FC<Props> = ({
         onSettings={onNavigateHome}
       />
 
-      <main className="repo-main" style={{ marginTop: '20px' }}>
-        <div
-          className="repo-content"
-          style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
-        >
-          <div className="repo-heading">
-            <div>
-              <small>OPEN ACCESS CONTROL CENTER</small>
-              <h2>Library &amp; Directory Administration</h2>
-              <p>
-                Switch between users, database categories, and open-library PDF uploads.
-              </p>
+      <main className="repo-main adm-main">
+        <div className="repo-content adm-container">
+          {/* Unified Workspace Bar */}
+          <section className="adm-bar" aria-label="Workspace navigation">
+            <div
+              role="tablist"
+              aria-label="Admin workspace views"
+              className="adm-nav"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'users'}
+                className={activeTab === 'users' ? 'adm-nav-item is-active' : 'adm-nav-item'}
+                onClick={() => handleTabSwitch('users')}
+              >
+                <Users size={14} aria-hidden="true" />
+                <span>Users</span>
+              </button>
+
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'categories'}
+                className={
+                  activeTab === 'categories' ? 'adm-nav-item is-active' : 'adm-nav-item'
+                }
+                onClick={() => handleTabSwitch('categories')}
+              >
+                <FolderKanban size={14} aria-hidden="true" />
+                <span>Categories</span>
+              </button>
+
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'library'}
+                className={activeTab === 'library' ? 'adm-nav-item is-active' : 'adm-nav-item'}
+                onClick={() => handleTabSwitch('library')}
+              >
+                <BookOpen size={14} aria-hidden="true" />
+                <span>Library Content</span>
+              </button>
             </div>
-            <div className="repo-heading-right">
-              <div className="repo-count">
-                <strong>{categories.length}</strong>
-                <span>CATEGORIES</span>
-              </div>
-              <div className="repo-count">
-                <strong>
-                  {activeUsersCount}/{users.length}
-                </strong>
-                <span>ACTIVE USERS</span>
+
+            <div className="adm-bar-end">
+              <div className="adm-menu-wrap" ref={quickMenuRef}>
+                <button
+                  type="button"
+                  className="adm-menu-trigger"
+                  aria-haspopup="menu"
+                  aria-expanded={isQuickMenuOpen}
+                  onClick={() => setIsQuickMenuOpen((prev) => !prev)}
+                >
+                  <span>Quick actions</span>
+                  <ChevronDown size={14} aria-hidden="true" />
+                </button>
+
+                {isQuickMenuOpen && (
+                  <div role="menu" aria-label="Quick admin actions" className="adm-menu-list">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => handleQuickAction('users')}
+                    >
+                      <UserPlus size={14} aria-hidden="true" />
+                      <span>Provision user account</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => handleQuickAction('categories')}
+                    >
+                      <FolderPlus size={14} aria-hidden="true" />
+                      <span>Add category</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={isLoadingCategories || categories.length === 0}
+                      onClick={() => handleQuickAction('library')}
+                    >
+                      <FileUp size={14} aria-hidden="true" />
+                      <span>Upload PDF document</span>
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
-          </div>
+          </section>
 
-          {/* Workspace Mode Switcher */}
-          <div
-            role="tablist"
-            aria-label="Admin workspace views"
-            style={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              gap: '8px',
-              padding: '8px',
-              background: '#F8FAFC',
-              border: '1px solid #CBD5E1',
-              borderRadius: '2px',
-            }}
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'users'}
-              className={activeTab === 'users' ? 'primary' : 'secondary'}
-              onClick={() => setActiveTab('users')}
-            >
-              <Users size={14} aria-hidden="true" />
-              <span>Users ({users.length})</span>
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'categories'}
-              className={activeTab === 'categories' ? 'primary' : 'secondary'}
-              onClick={() => setActiveTab('categories')}
-            >
-              <FolderKanban size={14} aria-hidden="true" />
-              <span>Categories ({categories.length})</span>
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'library'}
-              className={activeTab === 'library' ? 'primary' : 'secondary'}
-              onClick={() => setActiveTab('library')}
-            >
-              <BookOpen size={14} aria-hidden="true" />
-              <span>Library Content ({docCount})</span>
-            </button>
-          </div>
-
-          {/* Feedback Banner */}
+          {/* Status / Error Banner */}
           {feedback && (
             <div
               role={feedback.type === 'error' ? 'alert' : 'status'}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '10px',
-                padding: '10px 12px',
-                fontSize: '11px',
-                borderRadius: '2px',
-                border:
-                  feedback.type === 'error'
-                    ? '1px solid #FCA5A5'
-                    : '1px solid #B7D8C4',
-                background:
-                  feedback.type === 'error' ? '#FEF2F2' : '#F0F8F3',
-                color:
-                  feedback.type === 'error' ? '#991B1B' : '#1E4620',
-              }}
+              className={
+                feedback.type === 'error'
+                  ? 'adm-notice is-error'
+                  : 'adm-notice is-success'
+              }
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <div className="adm-notice-left">
                 {feedback.type === 'error' ? (
                   <AlertCircle size={15} aria-hidden="true" />
                 ) : (
@@ -342,18 +386,14 @@ export const AdminDashboard: React.FC<Props> = ({
                 type="button"
                 onClick={() => setFeedback(null)}
                 aria-label="Dismiss notification"
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  cursor: 'pointer',
-                  color: 'inherit',
-                }}
+                className="adm-notice-close"
               >
                 <X size={14} />
               </button>
             </div>
           )}
 
+          {/* Active Section */}
           {activeTab === 'users' && (
             <AdminUsersSection
               externalSearch={headerSearch}
@@ -381,12 +421,209 @@ export const AdminDashboard: React.FC<Props> = ({
               isLoadingCategories={isLoadingCategories}
               externalSearch={headerSearch}
               onNotify={notify}
-              onDocumentsLoaded={(docs) => setDocCount(docs.length)}
               openUploadSignal={openUploadSignal}
             />
           )}
         </div>
       </main>
+
+      <style jsx>{`
+        .adm-shell {
+          --navy: #0f294a;
+          --blue: #2678c8;
+          --blue-hover: #1b67ad;
+          --text: #26364b;
+          --muted: #718096;
+          --line: #e1e9f2;
+
+          color: var(--text);
+          font-family: Arial, Helvetica, sans-serif;
+        }
+
+        .adm-main {
+          margin-top: 20px;
+        }
+
+        .adm-container {
+          display: flex;
+          flex-direction: column;
+          gap: 16px;
+        }
+
+        .adm-bar {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          flex-wrap: wrap;
+          gap: 12px;
+          padding: 10px 14px;
+          background: linear-gradient(180deg, #f7f9fc 0%, #f0f5fa 100%);
+          border: 1px solid var(--line);
+          border-radius: 12px;
+        }
+
+        .adm-nav {
+          display: flex;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: 8px;
+        }
+
+        .adm-nav-item {
+          display: inline-flex;
+          align-items: center;
+          gap: 7px;
+          height: 36px;
+          padding: 0 14px;
+          color: var(--navy);
+          background: #edf2f8;
+          border: 1px solid #cbd5e1;
+          border-radius: 8px;
+          font-size: 12px;
+          font-weight: 700;
+          cursor: pointer;
+          transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+        }
+
+        .adm-nav-item:hover {
+          background: #eaf3fc;
+          border-color: var(--blue);
+        }
+
+        .adm-bar :global(button.adm-nav-item.is-active) {
+          color: #ffffff;
+          background: #2678c8;
+          border-color: #2678c8;
+        }
+
+        .adm-bar :global(button.adm-nav-item.is-active svg),
+        .adm-bar :global(button.adm-nav-item.is-active span) {
+          color: #ffffff;
+        }
+
+        .adm-bar-end {
+          display: flex;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: 10px;
+        }
+
+        .adm-menu-wrap {
+          position: relative;
+        }
+
+        .adm-menu-trigger {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          height: 36px;
+          padding: 0 14px;
+          color: #ffffff;
+          background: #2678c8;
+          border: 1px solid #2678c8;
+          border-radius: 8px;
+          font-size: 12px;
+          font-weight: 700;
+          cursor: pointer;
+          transition: background-color 0.15s ease, border-color 0.15s ease;
+        }
+
+        .adm-menu-trigger:hover {
+          color: #ffffff;
+          background: #1b67ad;
+          border-color: #1b67ad;
+        }
+
+        .adm-menu-trigger svg,
+        .adm-menu-trigger span {
+          color: #ffffff;
+        }
+
+        .adm-menu-list {
+          position: absolute;
+          top: calc(100% + 6px);
+          right: 0;
+          z-index: 40;
+          display: flex;
+          flex-direction: column;
+          min-width: 210px;
+          padding: 6px;
+          background: #f7f9fc;
+          border: 1px solid var(--line);
+          border-radius: 10px;
+          box-shadow: 0 12px 24px rgba(15, 41, 74, 0.14);
+        }
+
+        .adm-menu-list button {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          width: 100%;
+          padding: 8px 10px;
+          color: var(--navy);
+          background: transparent;
+          border: 0;
+          border-radius: 7px;
+          font-size: 12px;
+          font-weight: 600;
+          text-align: left;
+          cursor: pointer;
+        }
+
+        .adm-menu-list button:hover:not(:disabled) {
+          background: #eaf3fc;
+          color: var(--blue-hover);
+        }
+
+        .adm-menu-list button:disabled {
+          opacity: 0.45;
+          cursor: not-allowed;
+        }
+
+        .adm-notice {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          padding: 10px 14px;
+          font-size: 12px;
+          font-weight: 600;
+          border-radius: 10px;
+        }
+
+        .adm-notice.is-success {
+          background: #f0f8f3;
+          border: 1px solid #b7d8c4;
+          color: #1e4620;
+        }
+
+        .adm-notice.is-error {
+          background: #fef2f2;
+          border: 1px solid #fecaca;
+          color: #991b1b;
+        }
+
+        .adm-notice-left {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+
+        .adm-notice-close {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          padding: 2px;
+          background: transparent;
+          border: 0;
+          color: inherit;
+          cursor: pointer;
+        }
+
+        .adm-notice-close:hover {
+          color: #b42318;
+        }
+      `}</style>
     </div>
   );
 };
