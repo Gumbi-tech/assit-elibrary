@@ -251,7 +251,7 @@ export const AdminDashboard: React.FC<Props> = ({
 
   return (
     <div className="repo-page adm-shell">
-      <PortalHeader
+ <PortalHeader
         appName="Digital Resource Library"
         workspaceName="Open Library Administration"
         version="v1.0"
@@ -261,7 +261,6 @@ export const AdminDashboard: React.FC<Props> = ({
           setHeaderSearch(q);
         }}
         onLogout={onLogout || logout}
- 
         onSettings={onNavigateHome}
       />
 
