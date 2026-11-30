@@ -1054,13 +1054,6 @@ export const InstructorDashboard: React.FC<Props> = ({
           onSearch?.(q);
         }}
         onLogout={onLogout || logout}
-        onNewItem={() => {
-          if (activeTab === 'categories') {
-            setOpenCategorySignal((n) => n + 1);
-          } else {
-            setIsUploadModalOpen(true);
-          }
-        }}
         onSettings={onNavigateHome}
       />
 
@@ -2686,12 +2679,8 @@ export const InstructorDashboard: React.FC<Props> = ({
       <DocumentPreviewModal
         document={previewDoc}
         onClose={closePreviewModal}
-        onDownload={handleDownloadRepoDoc}
         isLoading={Boolean(
           previewLoadingDocId && previewDoc?.docId === previewLoadingDocId
-        )}
-        isDownloading={Boolean(
-          downloadingDocId && previewDoc?.docId === downloadingDocId
         )}
       />
     </div>

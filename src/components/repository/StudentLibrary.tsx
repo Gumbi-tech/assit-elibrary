@@ -772,10 +772,8 @@ export const StudentLibrary: React.FC<Props> = ({
       <DocumentPreviewModal
         document={previewDoc}
         onClose={closePreviewModal}
-        onDownload={handleDownload}
         isLoading={Boolean(previewLoadingDocId && previewDoc?.docId === previewLoadingDocId)}
-        isDownloading={Boolean(downloadingDocId && previewDoc?.docId === downloadingDocId)}
-      />
+     />
 
       <style jsx>{`
         .asit-lib-page.repo-page {
