@@ -261,15 +261,7 @@ export const AdminDashboard: React.FC<Props> = ({
           setHeaderSearch(q);
         }}
         onLogout={onLogout || logout}
-        onNewItem={() => {
-          if (activeTab === 'categories') {
-            setOpenCategorySignal((n) => n + 1);
-          } else if (activeTab === 'library') {
-            setOpenUploadSignal((n) => n + 1);
-          } else {
-            setOpenUserSignal((n) => n + 1);
-          }
-        }}
+ 
         onSettings={onNavigateHome}
       />
 

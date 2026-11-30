@@ -4,16 +4,12 @@ import type React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
-  ChevronDown,
-  ChevronUp,
   ExternalLink,
   FileText,
   Info,
   Loader2,
   Maximize2,
   Minimize2,
-  Minus,
-  Plus,
   Sparkles,
   X,
 } from "lucide-react";
@@ -28,43 +24,8 @@ type Props = {
   isLoading?: boolean;
 };
 
-type ZoomMode = "auto" | "page-width" | "custom";
-
 const DEFAULT_MODAL_SIZE = { width: 1240, height: 860 };
 const MIN_MODAL_SIZE = { width: 480, height: 380 };
-
-let clientPdfjsPromise: Promise<any> | null = null;
-
-async function getClientPdfJs(): Promise<any> {
-  if (!clientPdfjsPromise) {
-    clientPdfjsPromise = (async () => {
-      const runtimeImport = new Function("specifier", "return import(specifier);") as (
-        specifier: string
-      ) => Promise<any>;
-
-      const pdfjs = await runtimeImport("/pdfjs/pdf.min.mjs");
-      if (pdfjs?.GlobalWorkerOptions) {
-        pdfjs.GlobalWorkerOptions.workerSrc = "/pdfjs/pdf.worker.min.mjs";
-      }
-      return pdfjs;
-    })().catch((err) => {
-      clientPdfjsPromise = null;
-      throw err;
-    });
-  }
-  return clientPdfjsPromise;
-}
-
-function getClientUserHeaders(): Record<string, string> {
-  if (typeof window === "undefined") return {};
-  try {
-    const raw = window.localStorage.getItem("elibrary_current_user");
-    if (!raw) return {};
-    return { "x-elibrary-user": encodeURIComponent(raw) };
-  } catch {
-    return {};
-  }
-}
 
 export default function DocumentPreviewModal({
   document,
@@ -75,17 +36,8 @@ export default function DocumentPreviewModal({
   isLoading = false,
 }: Props) {
   const [activeTab, setActiveTab] = useState<"reader" | "info">("reader");
-  const [zoomMode, setZoomMode] = useState<ZoomMode>("auto");
-  const [zoomPercent, setZoomPercent] = useState<number>(100);
-  const [stageWidth, setStageWidth] = useState<number>(960);
-  const [currentPage, setCurrentPage] = useState<number>(1);
-  const [pageInput, setPageInput] = useState<string>("1");
-  const [totalPages, setTotalPages] = useState<number>(1);
-  const [renderingPage, setRenderingPage] = useState<boolean>(false);
-  const [pdfError, setPdfError] = useState<string>("");
   const [localSummary, setLocalSummary] = useState<string>("");
   const [localSummarizing, setLocalSummarizing] = useState<boolean>(false);
-  const [renderPassTick, setRenderPassTick] = useState<number>(0);
 
   const [modalSize, setModalSize] = useState<{ width: number; height: number }>(
     DEFAULT_MODAL_SIZE
@@ -93,14 +45,6 @@ export default function DocumentPreviewModal({
   const [isMaximized, setIsMaximized] = useState<boolean>(true);
 
   const modalRef = useRef<HTMLElement | null>(null);
-  const stageRef = useRef<HTMLDivElement | null>(null);
-  const pageContainerRefs = useRef<Array<HTMLDivElement | null>>([]);
-  const canvasRefs = useRef<Array<HTMLCanvasElement | null>>([]);
-  const pdfDocRef = useRef<any>(null);
-  const renderedKeysRef = useRef<Set<string>>(new Set());
-  const slotRenderRef = useRef<
-    Array<{ task: any; promise: Promise<void> } | null>
-  >([]);
   const resizeStateRef = useRef<{
     startX: number;
     startY: number;
@@ -110,61 +54,18 @@ export default function DocumentPreviewModal({
 
   const activeSummary = geminiSummary || localSummary;
   const busySummary = isSummarizing || localSummarizing;
+  const isBlankOrLoading = Boolean(isLoading || !document?.previewUrl);
 
   const effectiveTotalPages = useMemo(
-    () => Math.max(1, totalPages || document?.pages || 1),
-    [totalPages, document?.pages]
+    () => Math.max(1, document?.pages || 1),
+    [document?.pages]
   );
 
-  const effectiveScale = useMemo(() => {
-    const standardPdfWidth = 612;
-    const usableWidth = Math.max(260, stageWidth - 40);
-
-    if (zoomMode === "page-width") {
-      return Math.max(0.5, Math.min(2.5, usableWidth / standardPdfWidth));
-    }
-    if (zoomMode === "auto") {
-      return Math.max(0.65, Math.min(1.75, (usableWidth / standardPdfWidth) * 0.96));
-    }
-    return Math.max(0.5, Math.min(2.5, (zoomPercent / 100) * 1.25));
-  }, [zoomMode, zoomPercent, stageWidth]);
-
-  async function cancelAllSlotRenders() {
-    const pending = slotRenderRef.current.filter(Boolean) as Array<{
-      task: any;
-      promise: Promise<void>;
-    }>;
-    slotRenderRef.current = [];
-
-    for (const entry of pending) {
-      try {
-        entry.task?.cancel?.();
-      } catch {}
-    }
-
-    await Promise.allSettled(pending.map((entry) => entry.promise));
-  }
-
   useEffect(() => {
-    void cancelAllSlotRenders();
-    setCurrentPage(1);
-    setPageInput("1");
-    setTotalPages(document?.pages || 1);
-    setZoomMode("auto");
-    setZoomPercent(100);
-    setPdfError("");
     setLocalSummary("");
     setActiveTab("reader");
     setIsMaximized(true);
-    renderedKeysRef.current.clear();
-    pageContainerRefs.current = [];
-    canvasRefs.current = [];
-    pdfDocRef.current = null;
   }, [document?.docId, document?.previewUrl]);
-
-  useEffect(() => {
-    setPageInput(String(currentPage));
-  }, [currentPage]);
 
   useEffect(() => {
     if (!document) return;
@@ -174,23 +75,6 @@ export default function DocumentPreviewModal({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [document, onClose]);
-
-  useEffect(() => {
-    const stage = stageRef.current;
-    if (!stage) return;
-
-    const updateWidth = () => setStageWidth(stage.clientWidth || 960);
-    updateWidth();
-
-    if (typeof ResizeObserver !== "undefined") {
-      const observer = new ResizeObserver(() => updateWidth());
-      observer.observe(stage);
-      return () => observer.disconnect();
-    }
-
-    window.addEventListener("resize", updateWidth);
-    return () => window.removeEventListener("resize", updateWidth);
-  }, [document, activeTab, isMaximized, modalSize.width]);
 
   useEffect(() => {
     function handleMouseMove(e: MouseEvent) {
@@ -219,195 +103,6 @@ export default function DocumentPreviewModal({
     };
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadPdf() {
-      if (!document?.previewUrl || isLoading) return;
-
-      await cancelAllSlotRenders();
-      if (cancelled) return;
-
-      setRenderingPage(true);
-      setPdfError("");
-      renderedKeysRef.current.clear();
-
-      try {
-        const pdfjs = await getClientPdfJs();
-        const url = document.previewUrl;
-
-        let pdfSource: { url: string } | { data: Uint8Array };
-        if (url.startsWith("blob:") || url.startsWith("data:")) {
-          pdfSource = { url };
-        } else {
-          const response = await fetch(url, {
-            credentials: "include",
-            cache: "no-store",
-            headers: { ...getClientUserHeaders() },
-          });
-          if (!response.ok) {
-            throw new Error(`HTTP ${response.status} while loading PDF`);
-          }
-          const arrayBuffer = await response.arrayBuffer();
-          if (!arrayBuffer.byteLength) {
-            throw new Error("Empty PDF response");
-          }
-          pdfSource = { data: new Uint8Array(arrayBuffer) };
-        }
-
-        const loadingTask = pdfjs.getDocument({
-          ...pdfSource,
-          isEvalSupported: false,
-          useSystemFonts: false,
-          verbosity: 0,
-        });
-
-        const loadedPdf = await loadingTask.promise;
-        if (cancelled) {
-          await loadedPdf.destroy?.();
-          return;
-        }
-
-        pdfDocRef.current = loadedPdf;
-        setTotalPages(loadedPdf.numPages || 1);
-        setCurrentPage(1);
-        setPageInput("1");
-        setRenderPassTick((t) => t + 1);
-      } catch (err) {
-        if (!cancelled) {
-          console.error("[DocumentPreviewModal][loadPdf] Error:", err);
-          setPdfError(err instanceof Error ? err.message : "Unable to load PDF.");
-        }
-      } finally {
-        if (!cancelled) setRenderingPage(false);
-      }
-    }
-
-    void loadPdf();
-    return () => {
-      cancelled = true;
-    };
-  }, [document?.previewUrl, isLoading]);
-
-  async function renderPageSafely(
-    pageNumber: number,
-    scale: number,
-    isCancelled: () => boolean
-  ) {
-    const pdf = pdfDocRef.current;
-    const slotIdx = pageNumber - 1;
-    const canvas = canvasRefs.current[slotIdx];
-    if (!pdf || !canvas || isCancelled()) return;
-
-    const renderKey = `${pageNumber}@${scale.toFixed(2)}`;
-    if (renderedKeysRef.current.has(renderKey)) return;
-
-    const existing = slotRenderRef.current[slotIdx];
-    if (existing) {
-      try {
-        existing.task?.cancel?.();
-      } catch {}
-      await Promise.allSettled([existing.promise]);
-    }
-
-    if (isCancelled()) return;
-
-    const page = await pdf.getPage(pageNumber);
-    if (isCancelled()) {
-      page.cleanup?.();
-      return;
-    }
-
-    const viewport = page.getViewport({ scale });
-    const context = canvas.getContext("2d");
-    if (!context) {
-      page.cleanup?.();
-      return;
-    }
-
-    canvas.width = Math.ceil(viewport.width);
-    canvas.height = Math.ceil(viewport.height);
-    context.fillStyle = "#ffffff";
-    context.fillRect(0, 0, canvas.width, canvas.height);
-
-    const renderTask = page.render({
-      canvas,
-      canvasContext: context,
-      viewport,
-    });
-
-    const guardedPromise = (async () => {
-      try {
-        await renderTask.promise;
-        if (!isCancelled()) {
-          renderedKeysRef.current.add(renderKey);
-        }
-      } catch (err: any) {
-        if (err?.name !== "RenderingCancelledException") {
-          throw err;
-        }
-      } finally {
-        page.cleanup?.();
-        if (slotRenderRef.current[slotIdx]?.task === renderTask) {
-          slotRenderRef.current[slotIdx] = null;
-        }
-      }
-    })();
-
-    slotRenderRef.current[slotIdx] = { task: renderTask, promise: guardedPromise };
-    await guardedPromise;
-  }
-
-  useEffect(() => {
-    let cancelled = false;
-    const pdf = pdfDocRef.current;
-    if (!pdf || activeTab !== "reader" || isLoading || pdfError) return;
-
-    const docPageCount = pdf.numPages || effectiveTotalPages;
-    const startPage = Math.max(1, currentPage - 2);
-    const endPage = Math.min(docPageCount, currentPage + 4);
-
-    async function runBatch() {
-      setRenderingPage(true);
-      try {
-        for (let p = startPage; p <= endPage; p += 1) {
-          if (cancelled) return;
-          await renderPageSafely(p, effectiveScale, () => cancelled);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          console.error("[DocumentPreviewModal][runBatch] Error:", err);
-          setPdfError(err instanceof Error ? err.message : "Unable to render pages.");
-        }
-      } finally {
-        if (!cancelled) setRenderingPage(false);
-      }
-    }
-
-    void runBatch();
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    currentPage,
-    effectiveScale,
-    activeTab,
-    isLoading,
-    pdfError,
-    effectiveTotalPages,
-    renderPassTick,
-  ]);
-
-  useEffect(
-    () => () => {
-      void cancelAllSlotRenders();
-      try {
-        pdfDocRef.current?.destroy?.();
-      } catch {}
-    },
-    [document?.docId, document?.previewUrl]
-  );
-
   if (!document) return null;
 
   function handleResizeStart(e: React.MouseEvent<HTMLDivElement>) {
@@ -420,67 +115,6 @@ export default function DocumentPreviewModal({
       startW: rect?.width ?? modalSize.width,
       startH: rect?.height ?? modalSize.height,
     };
-  }
-
-  function goToPage(targetRaw: number) {
-    const clamped = Math.min(
-      Math.max(1, Math.floor(targetRaw)),
-      effectiveTotalPages
-    );
-    setCurrentPage(clamped);
-    setPageInput(String(clamped));
-    setRenderPassTick((t) => t + 1);
-
-    window.requestAnimationFrame(() => {
-      const el = pageContainerRefs.current[clamped - 1];
-      if (el) {
-        el.scrollIntoView({ behavior: "smooth", block: "start" });
-      }
-    });
-  }
-
-  function handleStageScroll() {
-    const stage = stageRef.current;
-    if (!stage) return;
-
-    const stageTop = stage.getBoundingClientRect().top;
-    let closestPage = currentPage;
-    let closestDistance = Number.POSITIVE_INFINITY;
-
-    for (let i = 0; i < effectiveTotalPages; i += 1) {
-      const el = pageContainerRefs.current[i];
-      if (!el) continue;
-      const dist = Math.abs(el.getBoundingClientRect().top - stageTop - 12);
-      if (dist < closestDistance) {
-        closestDistance = dist;
-        closestPage = i + 1;
-      }
-    }
-
-    if (closestPage !== currentPage) {
-      setCurrentPage(closestPage);
-    }
-  }
-
-  function handlePageInputSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const parsed = Number(pageInput);
-    if (Number.isFinite(parsed) && parsed >= 1) {
-      goToPage(parsed);
-    } else {
-      setPageInput(String(currentPage));
-    }
-  }
-
-  function stepZoom(deltaPercent: number) {
-    const currentApprox =
-      zoomMode === "custom"
-        ? zoomPercent
-        : Math.round((effectiveScale / 1.25) * 100);
-    const next = Math.min(180, Math.max(60, currentApprox + deltaPercent));
-    renderedKeysRef.current.clear();
-    setZoomMode("custom");
-    setZoomPercent(next);
   }
 
   async function handleSummarizeWithGemini() {
@@ -506,7 +140,6 @@ export default function DocumentPreviewModal({
           courseCode: document.courseCode,
           summary: document.summary,
           topics: document.topics,
-          currentPage,
         }),
       });
       if (res.ok) {
@@ -529,8 +162,6 @@ export default function DocumentPreviewModal({
     }
   }
 
-  const isBlankOrLoading = Boolean(isLoading || !document.previewUrl);
-
   const modalStyle: React.CSSProperties = isMaximized
     ? {
         width: "100vw",
@@ -549,14 +180,14 @@ export default function DocumentPreviewModal({
 
   return (
     <div
-      className="compact-viewer-backdrop"
+      className="browser-pdf-backdrop"
       style={{ padding: isMaximized ? 0 : "6px" }}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
     >
       <style>{`
-        .compact-viewer-backdrop {
+        .browser-pdf-backdrop {
           position: fixed;
           inset: 0;
           z-index: 1000;
@@ -567,12 +198,12 @@ export default function DocumentPreviewModal({
           backdrop-filter: blur(8px);
           font-family: Arial, Helvetica, sans-serif;
         }
-        .compact-viewer-backdrop *,
-        .compact-viewer-backdrop *:before,
-        .compact-viewer-backdrop *:after {
+        .browser-pdf-backdrop *,
+        .browser-pdf-backdrop *:before,
+        .browser-pdf-backdrop *:after {
           box-sizing: border-box;
         }
-        .compact-modal {
+        .browser-pdf-modal {
           position: relative;
           display: flex;
           flex-direction: column;
@@ -583,18 +214,16 @@ export default function DocumentPreviewModal({
           color: #f1f3f4;
           box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
         }
-        /* Slim single-row icon bar to maximize reading space */
         .slim-bar {
           display: flex;
           align-items: center;
           justify-content: space-between;
           gap: 8px;
-          height: 38px;
+          height: 36px;
           padding: 0 10px;
           background: #282a2e;
           border-bottom: 1px solid #1a1c1f;
           flex-shrink: 0;
-          font-size: 11px;
         }
         .slim-left {
           display: flex;
@@ -603,14 +232,14 @@ export default function DocumentPreviewModal({
           min-width: 0;
         }
         .slim-title {
-          margin: 0 6px 0 2px;
+          margin: 0;
           font-size: 12px;
           font-weight: 700;
           color: #ffffff;
           white-space: nowrap;
           overflow: hidden;
           text-overflow: ellipsis;
-          max-width: 240px;
+          max-width: 360px;
         }
         .slim-group {
           display: inline-flex;
@@ -628,12 +257,13 @@ export default function DocumentPreviewModal({
           background: #383b40;
           color: #e8eaed;
           cursor: pointer;
+          text-decoration: none;
         }
         .icon-ctl:hover:not(:disabled) {
           background: #494d54;
         }
         .icon-ctl:disabled {
-          opacity: 0.35;
+          opacity: 0.4;
           cursor: not-allowed;
         }
         .icon-ctl.active {
@@ -646,39 +276,6 @@ export default function DocumentPreviewModal({
           border-color: #2f7ac0;
           color: #ffffff;
         }
-        .page-mini-form {
-          display: inline-flex;
-          align-items: center;
-          gap: 4px;
-          color: #d0d5dd;
-          font-size: 11px;
-        }
-        .page-mini-input {
-          width: 36px;
-          height: 24px;
-          text-align: center;
-          border-radius: 3px;
-          border: 1px solid #1d1f22;
-          background: #1e2024;
-          color: #ffffff;
-          font-size: 11px;
-          font-weight: 700;
-        }
-        .zoom-mini-select {
-          height: 24px;
-          padding: 0 6px;
-          border-radius: 3px;
-          border: 1px solid #1d1f22;
-          background: #1e2024;
-          color: #ffffff;
-          font-size: 11px;
-        }
-        .slim-sep {
-          width: 1px;
-          height: 16px;
-          background: rgba(255, 255, 255, 0.14);
-          margin: 0 2px;
-        }
         .summary-banner {
           padding: 8px 14px;
           background: #1f242c;
@@ -688,40 +285,27 @@ export default function DocumentPreviewModal({
           color: #e2e8f0;
           flex-shrink: 0;
         }
-        .reader-viewport {
+        .reader-stage {
           flex: 1;
           min-height: 0;
           width: 100%;
           height: 100%;
-          overflow: auto;
+          display: flex;
+          flex-direction: column;
           background: #525659;
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          padding: 12px 16px 24px;
-          gap: 12px;
         }
-        .sheet-wrap {
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          gap: 4px;
-        }
-        .sheet-num {
-          font-size: 10px;
-          color: #cbd5e1;
-        }
-        .sheet-canvas {
-          max-width: 100%;
-          height: auto;
-          background: #ffffff;
-          box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45);
+        .native-pdf-frame {
+          flex: 1;
+          width: 100%;
+          height: 100%;
+          border: 0;
+          background: #525659;
         }
         .blur-overlay {
           position: relative;
           flex: 1;
           width: 100%;
-          min-height: 100%;
+          height: 100%;
           display: flex;
           align-items: center;
           justify-content: center;
@@ -746,8 +330,16 @@ export default function DocumentPreviewModal({
           color: #f8fafc;
           text-align: center;
         }
+        .meta-stage {
+          flex: 1;
+          min-height: 0;
+          overflow: auto;
+          padding: 20px;
+          background: #242629;
+        }
         .meta-box {
-          width: min(820px, 100%);
+          max-width: 820px;
+          margin: 0 auto;
           background: #282a2e;
           padding: 20px;
           border-radius: 8px;
@@ -789,103 +381,19 @@ export default function DocumentPreviewModal({
 
       <section
         ref={modalRef}
-        className="compact-modal"
+        className="browser-pdf-modal"
         style={modalStyle}
         role="dialog"
         aria-modal="true"
-        aria-labelledby="compact-viewer-title"
-        aria-busy={isLoading || renderingPage || busySummary}
+        aria-labelledby="browser-pdf-title"
+        aria-busy={isLoading || busySummary}
       >
         <header className="slim-bar">
           <div className="slim-left">
             <FileText size={14} color="#60a5fa" />
-            <h2 id="compact-viewer-title" className="slim-title" title={document.title}>
+            <h2 id="browser-pdf-title" className="slim-title" title={document.title}>
               {document.title}
             </h2>
-
-            {activeTab === "reader" && (
-              <>
-                <span className="slim-sep" />
-                <div className="slim-group">
-                  <button
-                    type="button"
-                    className="icon-ctl"
-                    onClick={() => goToPage(currentPage - 1)}
-                    disabled={currentPage <= 1}
-                    title="Previous page"
-                    aria-label="Previous page"
-                  >
-                    <ChevronUp size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-ctl"
-                    onClick={() => goToPage(currentPage + 1)}
-                    disabled={currentPage >= effectiveTotalPages}
-                    title="Next page"
-                    aria-label="Next page"
-                  >
-                    <ChevronDown size={14} />
-                  </button>
-                  <form className="page-mini-form" onSubmit={handlePageInputSubmit}>
-                    <input
-                      type="number"
-                      min={1}
-                      max={effectiveTotalPages}
-                      value={pageInput}
-                      onChange={(e) => setPageInput(e.target.value)}
-                      className="page-mini-input"
-                      aria-label="Page number"
-                    />
-                    <span>/ {effectiveTotalPages}</span>
-                  </form>
-                </div>
-
-                <span className="slim-sep" />
-                <div className="slim-group">
-                  <button
-                    type="button"
-                    className="icon-ctl"
-                    onClick={() => stepZoom(-15)}
-                    title="Zoom out"
-                    aria-label="Zoom out"
-                  >
-                    <Minus size={13} />
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-ctl"
-                    onClick={() => stepZoom(15)}
-                    title="Zoom in"
-                    aria-label="Zoom in"
-                  >
-                    <Plus size={13} />
-                  </button>
-                  <select
-                    aria-label="Zoom level"
-                    className="zoom-mini-select"
-                    value={zoomMode === "custom" ? String(zoomPercent) : zoomMode}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      renderedKeysRef.current.clear();
-                      if (val === "auto" || val === "page-width") {
-                        setZoomMode(val);
-                      } else {
-                        setZoomMode("custom");
-                        setZoomPercent(Number(val) || 100);
-                      }
-                    }}
-                  >
-                    <option value="auto">Auto</option>
-                    <option value="page-width">Fit Width</option>
-                    <option value="75">75%</option>
-                    <option value="100">100%</option>
-                    <option value="125">125%</option>
-                    <option value="150">150%</option>
-                  </select>
-                </div>
-              </>
-            )}
           </div>
 
           <div className="slim-group">
@@ -923,8 +431,8 @@ export default function DocumentPreviewModal({
                 target="_blank"
                 rel="noopener noreferrer"
                 className="icon-ctl"
-                title="Open in new tab"
-                aria-label="Open in new tab"
+                title="Open in new browser tab"
+                aria-label="Open in new browser tab"
               >
                 <ExternalLink size={13} />
               </a>
@@ -976,51 +484,24 @@ export default function DocumentPreviewModal({
         )}
 
         {activeTab === "reader" ? (
-          isBlankOrLoading ? (
-            <div className="blur-overlay" role="status" aria-live="polite">
-              <div className="blur-card">
-                <Loader2 size={22} className="animate-spin" />
-                <strong style={{ fontSize: 12 }}>Loading document...</strong>
+          <div className="reader-stage">
+            {isBlankOrLoading ? (
+              <div className="blur-overlay" role="status" aria-live="polite">
+                <div className="blur-card">
+                  <Loader2 size={22} className="animate-spin" />
+                  <strong style={{ fontSize: 12 }}>Loading document...</strong>
+                </div>
               </div>
-            </div>
-          ) : !pdfError ? (
-            <div
-              ref={stageRef}
-              className="reader-viewport"
-              onScroll={handleStageScroll}
-            >
-              {Array.from({ length: effectiveTotalPages }, (_, index) => {
-                const pageNum = index + 1;
-                return (
-                  <div
-                    key={pageNum}
-                    ref={(el) => {
-                      pageContainerRefs.current[index] = el;
-                    }}
-                    className="sheet-wrap"
-                  >
-                    <span className="sheet-num">Page {pageNum}</span>
-                    <canvas
-                      ref={(el) => {
-                        canvasRefs.current[index] = el;
-                      }}
-                      className="sheet-canvas"
-                    />
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="reader-viewport">
-              <div className="meta-box">
-                <h3 style={{ marginTop: 0, fontSize: 15 }}>{document.title}</h3>
-                <p style={{ fontSize: 12, color: "#fca5a5" }}>{pdfError}</p>
-                <p style={{ fontSize: 12, color: "#cbd5e1" }}>{document.summary}</p>
-              </div>
-            </div>
-          )
+            ) : (
+              <iframe
+                src={document.previewUrl}
+                title={document.title}
+                className="native-pdf-frame"
+              />
+            )}
+          </div>
         ) : (
-          <div className="reader-viewport">
+          <div className="meta-stage">
             <div className="meta-box">
               <h3 style={{ marginTop: 0, fontSize: 15 }}>{document.title}</h3>
               <p style={{ fontSize: 12, color: "#cbd5e1", lineHeight: 1.55 }}>
