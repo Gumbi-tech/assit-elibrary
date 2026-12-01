@@ -9,13 +9,37 @@ interface LoginScreenProps {
   mode?: LoginMode;
 }
 
+type ScreenMode = 'login' | 'forgot';
+type RecoveryStep = 'verify' | 'reset' | 'done';
+
+const USERS_STORAGE_KEY = 'elibrary_users';
+const CURRENT_USER_STORAGE_KEY = 'elibrary_current_user';
+
 export const LoginScreen: React.FC<LoginScreenProps> = ({ mode = 'member' }) => {
-  const { login, users } = useAuth();
+  const { login, users, refreshUsers } = useAuth();
+
+  // Sign-in state
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [logoFailed, setLogoFailed] = useState(false);
+
+  // Forgot-password state
+  const [screenMode, setScreenMode] = useState<ScreenMode>('login');
+  const [recoveryStep, setRecoveryStep] = useState<RecoveryStep>('verify');
+  const [recoveryEmail, setRecoveryEmail] = useState('');
+  const [recoveryStudentId, setRecoveryStudentId] = useState('');
+  const [recoveryPhone, setRecoveryPhone] = useState('');
+  const [recoveryProgram, setRecoveryProgram] = useState('');
+  const [recoveryYear, setRecoveryYear] = useState('');
+  const [recoveryDept, setRecoveryDept] = useState('');
+  const [verifiedLabel, setVerifiedLabel] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [recoveryError, setRecoveryError] = useState('');
+  const [recoverySuccess, setRecoverySuccess] = useState('');
+  const [isRecovering, setIsRecovering] = useState(false);
 
   const isAdmin = mode === 'admin';
 
@@ -55,6 +79,178 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ mode = 'member' }) => 
     }
   };
 
+  const openForgotPassword = () => {
+    setError('');
+    setRecoveryError('');
+    setRecoverySuccess('');
+    setRecoveryStep('verify');
+    setVerifiedLabel('');
+    setRecoveryEmail(identifier.includes('@') ? identifier.trim() : '');
+    setRecoveryStudentId(!identifier.includes('@') ? identifier.trim() : '');
+    setRecoveryPhone('');
+    setRecoveryProgram('');
+    setRecoveryYear('');
+    setRecoveryDept('');
+    setNewPassword('');
+    setConfirmPassword('');
+    setScreenMode('forgot');
+  };
+
+  const returnToLogin = (prefillEmail?: string) => {
+    setScreenMode('login');
+    setRecoveryError('');
+    setRecoverySuccess('');
+    setRecoveryStep('verify');
+    setVerifiedLabel('');
+    setNewPassword('');
+    setConfirmPassword('');
+    if (prefillEmail) {
+      setIdentifier(prefillEmail);
+      setPassword('');
+    }
+  };
+
+  const buildVerificationPayload = () => ({
+    email: recoveryEmail.trim().toLowerCase(),
+    studentId: recoveryStudentId.trim() || undefined,
+    phone: recoveryPhone.trim() || undefined,
+    program: recoveryProgram.trim() || undefined,
+    yearOfStudy:
+      recoveryYear.trim() !== '' && !Number.isNaN(Number(recoveryYear.trim()))
+        ? Number(recoveryYear.trim())
+        : undefined,
+    department: recoveryDept.trim() || undefined,
+  });
+
+  const handleVerifyAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRecoveryError('');
+    setRecoverySuccess('');
+
+    const payload = buildVerificationPayload();
+    if (!payload.email) {
+      setRecoveryError('Registered email address is required.');
+      return;
+    }
+
+    const checksCount = [
+      payload.studentId,
+      payload.phone,
+      payload.program,
+      payload.yearOfStudy,
+      payload.department,
+    ].filter((v) => v !== undefined).length;
+
+    if (checksCount < 2) {
+      setRecoveryError(
+        'Provide at least two account details you know (Student/Staff ID, phone number, program, year of study, or department).'
+      );
+      return;
+    }
+
+    setIsRecovering(true);
+    try {
+      const res = await fetch('/api/auth/forgot-password', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        setRecoveryError(data?.error || 'Could not verify your account details.');
+        return;
+      }
+
+      const accountName = data?.account?.fullName || payload.email;
+      const accountEmail = data?.account?.email || payload.email;
+      setVerifiedLabel(`${accountName} (${accountEmail})`);
+      setRecoveryStep('reset');
+    } catch {
+      setRecoveryError('Unable to reach password recovery service.');
+    } finally {
+      setIsRecovering(false);
+    }
+  };
+
+  const handleRenewPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRecoveryError('');
+    setRecoverySuccess('');
+
+    if (newPassword.length < 8) {
+      setRecoveryError('New password must be at least 8 characters long.');
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      setRecoveryError('New password and confirmation do not match.');
+      return;
+    }
+
+    const payload = {
+      ...buildVerificationPayload(),
+      newPassword,
+      confirmPassword,
+    };
+
+    setIsRecovering(true);
+    try {
+      const res = await fetch('/api/auth/forgot-password', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        setRecoveryError(data?.error || 'Failed to renew password.');
+        return;
+      }
+
+      try {
+        const targetEmail = (data?.user?.email || payload.email).toLowerCase();
+        const rawUsers = localStorage.getItem(USERS_STORAGE_KEY);
+        if (rawUsers) {
+          const parsed = JSON.parse(rawUsers);
+          if (Array.isArray(parsed)) {
+            const updated = parsed.map((u) =>
+              String(u?.email || '').toLowerCase() === targetEmail
+                ? { ...u, password: newPassword, mustChangePassword: false }
+                : u
+            );
+            localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(updated));
+          }
+        }
+
+        const rawCurrent = localStorage.getItem(CURRENT_USER_STORAGE_KEY);
+        if (rawCurrent) {
+          const current = JSON.parse(rawCurrent);
+          if (String(current?.email || '').toLowerCase() === targetEmail) {
+            localStorage.setItem(
+              CURRENT_USER_STORAGE_KEY,
+              JSON.stringify({ ...current, password: newPassword, mustChangePassword: false })
+            );
+          }
+        }
+      } catch {
+        // Ignore storage errors
+      }
+
+      await refreshUsers();
+      setRecoverySuccess(
+        data?.message || 'Password renewed successfully. You can now sign in.'
+      );
+      setRecoveryStep('done');
+    } catch {
+      setRecoveryError('Unable to complete password renewal.');
+    } finally {
+      setIsRecovering(false);
+    }
+  };
+
   const quickAccessUsers = users.filter((u) =>
     isAdmin ? u.role === 'SYSTEM_ADMIN' : u.role !== 'SYSTEM_ADMIN'
   );
@@ -79,92 +275,271 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ mode = 'member' }) => 
           </div>
         </div>
 
-        {/* The form is open on the page: no box around it */}
+        {/* Right panel: Sign in OR Forgot Password */}
         <div className="asit-login-panel">
-          <span className="asit-login-kicker">
-            {isAdmin ? 'Administration access' : 'Digital Resource Library'}
-          </span>
-
-          <h1>{isAdmin ? 'Administrator sign in' : 'Welcome back'}</h1>
-          <p className="asit-login-lead">
-            {isAdmin
-              ? 'Sign in with your authorised administrator account to manage library resources and users.'
-              : 'Sign in using your Student ID or institutional email address and password.'}
-          </p>
-
-          {error && (
-            <p role="alert" className="asit-login-error">
-              {error}
-            </p>
-          )}
-
-          <form onSubmit={handleSubmit} className="asit-login-form">
-            <div className="asit-login-field">
-              <label htmlFor={idId}>
-                {isAdmin ? 'Administrator email or account ID' : 'Student ID or institutional email'}
-              </label>
-              <input
-                id={idId}
-                type="text"
-                autoComplete="username"
-                required
-                placeholder={
-                  isAdmin ? 'Enter administrator email or ID' : 'e.g. STU-2026-004 or name@college.ac.sz'
-                }
-                value={identifier}
-                onChange={(e) => setIdentifier(e.target.value)}
-              />
-            </div>
-
-            <div className="asit-login-field">
-              <label htmlFor={pwId}>{isAdmin ? 'Administrator password' : 'Password'}</label>
-              <input
-                id={pwId}
-                type="password"
-                autoComplete="current-password"
-                required
-                placeholder={isAdmin ? 'Enter administrator password' : 'Enter your password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </div>
-
-            <button type="submit" disabled={isSubmitting} className="asit-login-submit">
-              {isSubmitting
-                ? 'Signing in...'
-                : isAdmin
-                ? 'Sign in to administration'
-                : 'Sign in to your library'}
-            </button>
-          </form>
-
-          {quickAccessUsers.length > 0 && (
-            <div className="asit-login-sandbox">
-              <span className="asit-login-sandbox-title">
-                {isAdmin ? 'Sandbox administrator access' : 'Sandbox member access'}
+          {screenMode === 'login' ? (
+            <>
+              <span className="asit-login-kicker">
+                {isAdmin ? 'Administration access' : 'Digital Resource Library'}
               </span>
 
-              <ul>
-                {quickAccessUsers.map((u) => (
-                  <li key={u.id}>
+              <h1>{isAdmin ? 'Administrator sign in' : 'Welcome back'}</h1>
+              <p className="asit-login-lead">
+                {isAdmin
+                  ? 'Sign in with your authorised administrator account to manage library resources and users.'
+                  : 'Sign in using your Student ID or institutional email address and password.'}
+              </p>
+
+              {error && (
+                <p role="alert" className="asit-login-error">
+                  {error}
+                </p>
+              )}
+
+              <form onSubmit={handleSubmit} className="asit-login-form">
+                <div className="asit-login-field">
+                  <label htmlFor={idId}>
+                    {isAdmin ? 'Administrator email or account ID' : 'Student ID or institutional email'}
+                  </label>
+                  <input
+                    id={idId}
+                    type="text"
+                    autoComplete="username"
+                    required
+                    placeholder={
+                      isAdmin ? 'Enter administrator email or ID' : 'e.g. STU-2026-004 or name@college.ac.sz'
+                    }
+                    value={identifier}
+                    onChange={(e) => setIdentifier(e.target.value)}
+                  />
+                </div>
+
+                <div className="asit-login-field">
+                  <label htmlFor={pwId}>{isAdmin ? 'Administrator password' : 'Password'}</label>
+                  <input
+                    id={pwId}
+                    type="password"
+                    autoComplete="current-password"
+                    required
+                    placeholder={isAdmin ? 'Enter administrator password' : 'Enter your password'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                </div>
+
+                <div className="asit-login-actions-stack">
+                  <button type="submit" disabled={isSubmitting} className="asit-login-submit">
+                    {isSubmitting
+                      ? 'Signing in...'
+                      : isAdmin
+                      ? 'Sign in to administration'
+                      : 'Sign in to your library'}
+                  </button>
+
+                  <button
+                    type="button"
+                    className="asit-login-forgot-btn"
+                    onClick={openForgotPassword}
+                  >
+                    Forgot password?
+                  </button>
+                </div>
+              </form>
+
+           
+            </>
+          ) : (
+            <>
+              <span className="asit-login-kicker">Forgot password &amp; renewal</span>
+
+              <h1>
+                {recoveryStep === 'verify'
+                  ? 'Verify account details'
+                  : recoveryStep === 'reset'
+                  ? 'Set a new password'
+                  : 'Password renewed'}
+              </h1>
+
+              <p className="asit-login-lead">
+                {recoveryStep === 'verify'
+                  ? 'Enter your email address plus at least two account details you know so we confirm you are updating the right account.'
+                  : recoveryStep === 'reset'
+                  ? `Verified ${verifiedLabel}. Enter and confirm your new password below.`
+                  : 'Your password has been updated in the account directory.'}
+              </p>
+
+              {recoveryError && (
+                <p role="alert" className="asit-login-error">
+                  {recoveryError}
+                </p>
+              )}
+
+              {recoverySuccess && (
+                <p role="status" className="asit-login-notice">
+                  {recoverySuccess}
+                </p>
+              )}
+
+              {recoveryStep === 'verify' && (
+                <form onSubmit={handleVerifyAccount} className="asit-login-form">
+                  <div className="asit-login-field">
+                    <label htmlFor="fp-email">Registered email address *</label>
+                    <input
+                      id="fp-email"
+                      type="email"
+                      required
+                      placeholder="name@college.ac.sz"
+                      value={recoveryEmail}
+                      onChange={(e) => setRecoveryEmail(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="asit-login-two-col">
+                    <div className="asit-login-field">
+                      <label htmlFor="fp-student-id">Student / Staff ID</label>
+                      <input
+                        id="fp-student-id"
+                        type="text"
+                        placeholder="e.g. STU-2026-004"
+                        value={recoveryStudentId}
+                        onChange={(e) => setRecoveryStudentId(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="asit-login-field">
+                      <label htmlFor="fp-phone">Phone number</label>
+                      <input
+                        id="fp-phone"
+                        type="tel"
+                        placeholder="e.g. +268 7600 0000"
+                        value={recoveryPhone}
+                        onChange={(e) => setRecoveryPhone(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="asit-login-two-col">
+                    <div className="asit-login-field">
+                      <label htmlFor="fp-program">Program</label>
+                      <input
+                        id="fp-program"
+                        type="text"
+                        placeholder="e.g. Diploma in ICT"
+                        value={recoveryProgram}
+                        onChange={(e) => setRecoveryProgram(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="asit-login-field">
+                      <label htmlFor="fp-year">Year of study</label>
+                      <input
+                        id="fp-year"
+                        type="number"
+                        min={1}
+                        max={8}
+                        placeholder="e.g. 2"
+                        value={recoveryYear}
+                        onChange={(e) => setRecoveryYear(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="asit-login-field">
+                    <label htmlFor="fp-dept">Department</label>
+                    <input
+                      id="fp-dept"
+                      type="text"
+                      placeholder="e.g. SOFTWARE_ENGINEERING"
+                      value={recoveryDept}
+                      onChange={(e) => setRecoveryDept(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="asit-login-actions-stack">
+                    <button
+                      type="submit"
+                      disabled={isRecovering}
+                      className="asit-login-submit"
+                    >
+                      {isRecovering ? 'Verifying...' : 'Verify account'}
+                    </button>
+
                     <button
                       type="button"
-                      disabled={isSubmitting}
-                      onClick={() => handleSandboxLaunch(u.email, u.password)}
+                      className="asit-login-forgot-btn"
+                      onClick={() => returnToLogin()}
                     >
-                      <span className="asit-login-user">
-                        <strong>{u.name}</strong>
-                        <span>
-                          {u.studentId ? `${u.studentId} · ` : ''}
-                          {u.role} {u.department ? `(${u.department.replace('_', ' ')})` : ''}
-                        </span>
-                      </span>
-                      <span className="asit-login-launch">Launch</span>
+                      Back to sign in
                     </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
+                  </div>
+                </form>
+              )}
+
+              {recoveryStep === 'reset' && (
+                <form onSubmit={handleRenewPassword} className="asit-login-form">
+                  <div className="asit-login-field">
+                    <label htmlFor="fp-new-password">New password *</label>
+                    <input
+                      id="fp-new-password"
+                      type="password"
+                      autoComplete="new-password"
+                      required
+                      placeholder="Minimum 8 characters"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="asit-login-field">
+                    <label htmlFor="fp-confirm-password">Confirm new password *</label>
+                    <input
+                      id="fp-confirm-password"
+                      type="password"
+                      autoComplete="new-password"
+                      required
+                      placeholder="Re-enter new password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="asit-login-actions-stack">
+                    <button
+                      type="submit"
+                      disabled={isRecovering}
+                      className="asit-login-submit"
+                    >
+                      {isRecovering ? 'Renewing...' : 'Renew password'}
+                    </button>
+
+                    <button
+                      type="button"
+                      className="asit-login-forgot-btn"
+                      onClick={() => {
+                        setRecoveryStep('verify');
+                        setRecoveryError('');
+                      }}
+                    >
+                      Edit details
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {recoveryStep === 'done' && (
+                <div className="asit-login-form">
+                  <div className="asit-login-actions-stack">
+                    <button
+                      type="button"
+                      className="asit-login-submit"
+                      onClick={() => returnToLogin(recoveryEmail.trim())}
+                    >
+                      Sign in with new password
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
           )}
         </div>
       </div>
@@ -307,13 +682,28 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ mode = 'member' }) => 
           line-height: 1.7;
         }
 
+        .asit-login-notice {
+          margin: 24px 0 0;
+          padding-left: 14px;
+          color: var(--navy);
+          border-left: 2px solid var(--blue);
+          font-size: 13px;
+          line-height: 1.7;
+        }
+
         /* Fields: underline only */
 
         .asit-login-form {
           display: flex;
           flex-direction: column;
-          gap: 26px;
-          margin-top: 36px;
+          gap: 24px;
+          margin-top: 32px;
+        }
+
+        .asit-login-two-col {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 20px;
         }
 
         .asit-login-field {
@@ -330,7 +720,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ mode = 'member' }) => 
         }
 
         .asit-login-field input {
-          height: 46px;
+          height: 44px;
           padding: 0;
           color: var(--navy);
           background: transparent;
@@ -338,7 +728,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ mode = 'member' }) => 
           border-bottom: 1.5px solid #c5d1df;
           border-radius: 0;
           outline: 0;
-          font-size: 15px;
+          font-size: 14px;
           transition: border-color 0.18s ease, box-shadow 0.18s ease;
         }
 
@@ -355,11 +745,17 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ mode = 'member' }) => 
           box-shadow: 0 1.5px 0 var(--accent);
         }
 
+        .asit-login-actions-stack {
+          display: flex;
+          flex-direction: column;
+          align-items: flex-start;
+          gap: 14px;
+          margin-top: 6px;
+        }
+
         .asit-login-submit {
-          align-self: flex-start;
           min-width: 230px;
           height: 50px;
-          margin-top: 6px;
           padding: 0 30px;
           color: #ffffff;
           background: var(--accent);
@@ -383,10 +779,27 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ mode = 'member' }) => 
           opacity: 0.7;
         }
 
+        .asit-login-forgot-btn {
+          padding: 0;
+          color: var(--blue);
+          background: transparent;
+          border: 0;
+          text-decoration: none;
+          font-size: 13px;
+          font-weight: 700;
+          cursor: pointer;
+          transition: color 0.18s ease;
+        }
+
+        .asit-login-forgot-btn:hover {
+          color: var(--navy);
+          text-decoration: none;
+        }
+
         /* Sandbox: a plain ruled list */
 
         .asit-login-sandbox {
-          margin-top: 44px;
+          margin-top: 40px;
         }
 
         .asit-login-sandbox-title {
@@ -477,7 +890,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ mode = 'member' }) => 
           }
         }
 
-        @media (max-width: 480px) {
+        @media (max-width: 540px) {
+          .asit-login-two-col {
+            grid-template-columns: 1fr;
+          }
+
           .asit-login-submit {
             width: 100%;
           }
