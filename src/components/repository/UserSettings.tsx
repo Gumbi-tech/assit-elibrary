@@ -13,8 +13,6 @@ import {
   KeyRound,
   ArrowLeft,
   X,
-  BadgeInfo,
-  BookOpen,
 } from 'lucide-react';
 import PortalHeader from './PortalHeader';
 
@@ -26,12 +24,17 @@ type Props = {
 export const UserSettings: React.FC<Props> = ({ onBack, onLogout }) => {
   const { currentUser, logout, updateProfile, changePassword } = useAuth() as any;
 
-  // Profile Form State
+  // Editable personal details state
   const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
-  const [studentOrStaffId, setStudentOrStaffId] = useState('');
+  const [program, setProgram] = useState('');
+  const [yearOfStudy, setYearOfStudy] = useState('');
   const [bio, setBio] = useState('');
+
+  // Locked institutional / system identifiers state
+  const [email, setEmail] = useState('');
+  const [studentOrStaffId, setStudentOrStaffId] = useState('');
+  const [departmentLabel, setDepartmentLabel] = useState('');
 
   // Password Modal State
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
@@ -48,23 +51,43 @@ export const UserSettings: React.FC<Props> = ({ onBack, onLogout }) => {
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
 
-  useEffect(() => {
-    if (currentUser) {
-      setFullName(currentUser.name || currentUser.fullName || '');
-      setEmail(currentUser.email || '');
-      setPhone(currentUser.phone || '');
-      setStudentOrStaffId(currentUser.studentId || currentUser.staffId || currentUser.id || '');
-      setBio(currentUser.bio || '');
-    }
-  }, [currentUser]);
-
-  const formatDeptName = (dept?: string) => {
+  const formatDeptName = (dept?: string | null) => {
     if (!dept) return 'Unassigned';
     return dept
       .split('_')
       .map((w) => w.charAt(0) + w.slice(1).toLowerCase())
       .join(' ');
   };
+
+  useEffect(() => {
+    if (currentUser) {
+      const deptName =
+        currentUser.departmentRef?.name ||
+        formatDeptName(currentUser.department) ||
+        'Unassigned';
+      const profileBio =
+        typeof currentUser.bio === 'string'
+          ? currentUser.bio
+          : typeof currentUser.profileData?.bio === 'string'
+          ? currentUser.profileData.bio
+          : '';
+
+      setFullName(currentUser.fullName || currentUser.name || '');
+      setEmail(currentUser.email || '');
+      setPhone(currentUser.phone || '');
+      setProgram(currentUser.program || '');
+      setYearOfStudy(
+        currentUser.yearOfStudy !== undefined && currentUser.yearOfStudy !== null
+          ? String(currentUser.yearOfStudy)
+          : ''
+      );
+      setStudentOrStaffId(currentUser.studentId || currentUser.staffId || currentUser.id || '');
+      setDepartmentLabel(deptName);
+      setBio(profileBio);
+    }
+  }, [currentUser]);
+
+  const isStudent = (currentUser?.role || 'STUDENT') === 'STUDENT';
 
   const handleProfileSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -75,16 +98,46 @@ export const UserSettings: React.FC<Props> = ({ onBack, onLogout }) => {
       return;
     }
 
+    const parsedYear =
+      yearOfStudy.trim() !== '' ? Number(yearOfStudy.trim()) : undefined;
+
+    if (
+      parsedYear !== undefined &&
+      (!Number.isInteger(parsedYear) || parsedYear < 1 || parsedYear > 8)
+    ) {
+      setProfileStatus({
+        type: 'error',
+        text: 'Year of study must be a whole number between 1 and 8.',
+      });
+      return;
+    }
+
     setIsSavingProfile(true);
     try {
-      if (typeof updateProfile === 'function') {
-        await updateProfile({
-          name: fullName.trim(),
-          phone: phone.trim(),
+      // Explicitly omit locked fields: id, studentId, staffId, email, department, departmentId, role
+      const updates: Record<string, unknown> = {
+        fullName: fullName.trim(),
+        name: fullName.trim(),
+        phone: phone.trim(),
+        bio: bio.trim(),
+        profileData: {
+          ...(currentUser?.profileData && typeof currentUser.profileData === 'object'
+            ? currentUser.profileData
+            : {}),
           bio: bio.trim(),
-        });
+        },
+      };
+
+      if (isStudent) {
+        updates.program = program.trim() || null;
+        updates.yearOfStudy = parsedYear ?? null;
       }
-      setProfileStatus({ type: 'success', text: 'Profile details updated successfully.' });
+
+      if (typeof updateProfile === 'function') {
+        await updateProfile(updates);
+      }
+
+      setProfileStatus({ type: 'success', text: 'Personal details saved.' });
       setTimeout(() => setProfileStatus(null), 4000);
     } catch (err: any) {
       setProfileStatus({
@@ -156,185 +209,183 @@ export const UserSettings: React.FC<Props> = ({ onBack, onLogout }) => {
     }
   };
 
+  const isAccountActive = currentUser?.status
+    ? String(currentUser.status).toUpperCase() === 'ACTIVE'
+    : Boolean(currentUser?.isActive);
+
   return (
     <div className="repo-page asit-settings-page">
       <PortalHeader
         appName="Digital Resource Library"
-        workspaceName={`Account Settings · ${formatDeptName(currentUser?.department)}`}
+        workspaceName={`Account Settings · ${departmentLabel}`}
         version="v1.0"
         systemStatus="Online"
         onLogout={onLogout || logout}
       />
 
       <main className="asit-settings-main">
-        <div className="asit-settings-container">
-          {/* Page Header */}
+        <div className="asit-settings-sheet">
+          {/* Open Header */}
           <header className="asit-settings-head">
-            <div>
-              <span className="asit-settings-kicker">User Account &amp; Identity Management</span>
-              <h1>My Profile Details</h1>
-              <p>
-                Review your institutional role and locked ID, update your contact details, or change your password.
-              </p>
+            <div className="asit-settings-head-top">
+              <span className="asit-settings-kicker">User Account &amp; Identity</span>
+              <span className="asit-settings-role">{currentUser?.role || 'STUDENT'}</span>
             </div>
 
-            {onBack && (
-              <button
-                type="button"
-                className="asit-settings-back"
-                onClick={onBack}
-              >
-                <ArrowLeft size={14} />
-                <span>Back to Library</span>
-              </button>
-            )}
-          </header>
-
-          {/* Main Profile Card */}
-          <section className="asit-settings-card" aria-label="Account profile information">
-            <div className="asit-settings-card-top">
-              <div className="asit-settings-card-title">
-                <User size={16} aria-hidden="true" />
-                <span>Account Profile Information</span>
-              </div>
-              <span className="asit-settings-role-pill">
-                {currentUser?.role || 'STUDENT'}
-              </span>
-            </div>
-
-            <form onSubmit={handleProfileSubmit} className="asit-settings-form">
-              {profileStatus && (
-                <div
-                  role="status"
-                  className={`asit-settings-banner ${
-                    profileStatus.type === 'success' ? 'is-success' : 'is-error'
-                  }`}
-                >
-                  {profileStatus.type === 'success' ? (
-                    <ShieldCheck size={15} />
-                  ) : (
-                    <AlertCircle size={15} />
-                  )}
-                  <span>{profileStatus.text}</span>
-                </div>
-              )}
-
-              {/* System Summary Grid */}
-              <div className="asit-settings-meta-grid">
-                <div className="asit-settings-meta-item">
-                  <BookOpen size={16} aria-hidden="true" />
-                  <div>
-                    <span>DEPARTMENT</span>
-                    <strong>{formatDeptName(currentUser?.department)}</strong>
-                  </div>
-                </div>
-                <div className="asit-settings-meta-item">
-                  <BadgeInfo size={16} aria-hidden="true" />
-                  <div>
-                    <span>ACCOUNT STATUS</span>
-                    <strong className={currentUser?.isActive ? 'is-active' : 'is-inactive'}>
-                      {currentUser?.isActive ? 'Active & Verified' : 'Inactive'}
-                    </strong>
-                  </div>
-                </div>
+            <div className="asit-settings-title-row">
+              <div>
+                <h1>My Profile Details</h1>
+                <p>
+                  Update your personal contact details below. Locked system records stay read-only.
+                </p>
               </div>
 
-              {/* Full Name */}
-              <label className="asit-settings-field">
-                <span>Full Name *</span>
-                <input
-                  type="text"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Enter your full name"
-                  required
-                />
-              </label>
-
-              {/* Locked Email & Locked Student/Staff ID */}
-              <div className="asit-settings-two-col">
-                <label className="asit-settings-field">
-                  <span>Institutional Email (Locked)</span>
-                  <input
-                    type="email"
-                    value={email}
-                    disabled
-                    readOnly
-                    aria-readonly="true"
-                    title="Email address is managed by system administration"
-                    className="is-locked"
-                  />
-                </label>
-
-                <label className="asit-settings-field">
-                  <span>Student / Staff ID (Locked)</span>
-                  <input
-                    type="text"
-                    value={studentOrStaffId}
-                    disabled
-                    readOnly
-                    aria-readonly="true"
-                    title="Student or Staff ID is locked and managed by system administration"
-                    placeholder="Not assigned"
-                    className="is-locked"
-                  />
-                </label>
-              </div>
-
-              <p className="asit-settings-lock-note">
-                Your Student / Staff ID and institutional email are locked to preserve academic records. Contact the library or IT helpdesk if a correction is needed.
-              </p>
-
-              {/* Phone */}
-              <label className="asit-settings-field">
-                <span>Phone Number</span>
-                <input
-                  type="tel"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="e.g. +268 7600 0000"
-                />
-              </label>
-
-              {/* Bio */}
-              <label className="asit-settings-field">
-                <span>Short Bio / Academic Focus</span>
-                <textarea
-                  rows={3}
-                  value={bio}
-                  onChange={(e) => setBio(e.target.value)}
-                  placeholder="Optional notes about your study group or research interests..."
-                />
-              </label>
-
-              {/* Footer Actions */}
-              <div className="asit-settings-actions">
+              {onBack && (
                 <button
                   type="button"
-                  className="asit-btn-secondary"
-                  onClick={() => {
-                    setPasswordStatus(null);
-                    setCurrentPassword('');
-                    setNewPassword('');
-                    setConfirmPassword('');
-                    setIsPasswordModalOpen(true);
-                  }}
+                  className="asit-settings-back"
+                  onClick={onBack}
                 >
-                  <KeyRound size={14} />
-                  <span>Change Password...</span>
+                  <ArrowLeft size={14} />
+                  <span>Back to Library</span>
                 </button>
+              )}
+            </div>
+          </header>
 
-                <button
-                  type="submit"
-                  className="asit-btn-primary"
-                  disabled={isSavingProfile}
-                >
-                  <Save size={14} />
-                  <span>{isSavingProfile ? 'Saving Changes...' : 'Save Profile Details'}</span>
-                </button>
+          {/* Listed Locked System Records */}
+          <div className="asit-settings-records-list" aria-label="Locked account records">
+            <div className="asit-record-row">
+              <span>Department (Locked)</span>
+              <strong>{departmentLabel}</strong>
+            </div>
+            <div className="asit-record-row">
+              <span>Account Status</span>
+              <strong className={isAccountActive ? 'is-active' : 'is-inactive'}>
+                {isAccountActive ? 'Active & Verified' : 'Inactive'}
+              </strong>
+            </div>
+            <div className="asit-record-row">
+              <span>Student / Staff ID (Locked)</span>
+              <strong>{studentOrStaffId || 'Not assigned'}</strong>
+            </div>
+            <div className="asit-record-row">
+              <span>Institutional Email (Locked)</span>
+              <strong>{email || '—'}</strong>
+            </div>
+          </div>
+
+          {/* Listed Editable Personal Form */}
+          <form onSubmit={handleProfileSubmit} className="asit-settings-form" noValidate>
+            {profileStatus && (
+              <div
+                role="status"
+                className={`asit-settings-notice ${
+                  profileStatus.type === 'success' ? 'is-success' : 'is-error'
+                }`}
+              >
+                {profileStatus.type === 'success' ? (
+                  <ShieldCheck size={16} />
+                ) : (
+                  <AlertCircle size={16} />
+                )}
+                <span>{profileStatus.text}</span>
               </div>
-            </form>
-          </section>
+            )}
+
+            <div className="asit-section-label">
+              <User size={14} aria-hidden="true" />
+              <span>Personal Details</span>
+            </div>
+
+            <label className="asit-clear-field">
+              <span>Full Name *</span>
+              <input
+                type="text"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                placeholder="Enter your full name"
+                required
+              />
+            </label>
+
+            <label className="asit-clear-field">
+              <span>Phone Number</span>
+              <input
+                type="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="e.g. +268 7600 0000"
+              />
+            </label>
+
+            {isStudent && (
+              <>
+                <label className="asit-clear-field">
+                  <span>Program</span>
+                  <input
+                    type="text"
+                    value={program}
+                    onChange={(e) => setProgram(e.target.value)}
+                    placeholder="e.g. Diploma in ICT"
+                  />
+                </label>
+
+                <label className="asit-clear-field">
+                  <span>Year of Study</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={8}
+                    value={yearOfStudy}
+                    onChange={(e) => setYearOfStudy(e.target.value)}
+                    placeholder="e.g. 2"
+                  />
+                </label>
+              </>
+            )}
+
+            <label className="asit-clear-field">
+              <span>Short Bio / Academic Focus</span>
+              <textarea
+                rows={3}
+                value={bio}
+                onChange={(e) => setBio(e.target.value)}
+                placeholder="Share a brief note about your studies, research interests, or focus areas..."
+              />
+            </label>
+
+            <p className="asit-open-caption">
+              System IDs, email address, and department assignment are locked and managed by administration.
+            </p>
+
+            {/* Open Action Row */}
+            <div className="asit-open-actions">
+              <button
+                type="submit"
+                className="asit-save-btn"
+                disabled={isSavingProfile}
+              >
+                <Save size={15} />
+                <span>{isSavingProfile ? 'Saving Changes...' : 'Save Personal Details'}</span>
+              </button>
+
+              <button
+                type="button"
+                className="asit-pw-trigger"
+                onClick={() => {
+                  setPasswordStatus(null);
+                  setCurrentPassword('');
+                  setNewPassword('');
+                  setConfirmPassword('');
+                  setIsPasswordModalOpen(true);
+                }}
+              >
+                <KeyRound size={14} />
+                <span>Change Password</span>
+              </button>
+            </div>
+          </form>
         </div>
       </main>
 
@@ -366,7 +417,7 @@ export const UserSettings: React.FC<Props> = ({ onBack, onLogout }) => {
               {passwordStatus && (
                 <div
                   role="status"
-                  className={`asit-settings-banner ${
+                  className={`asit-settings-notice ${
                     passwordStatus.type === 'success' ? 'is-success' : 'is-error'
                   }`}
                 >
@@ -379,7 +430,7 @@ export const UserSettings: React.FC<Props> = ({ onBack, onLogout }) => {
                 </div>
               )}
 
-              <label className="asit-settings-field">
+              <label className="asit-clear-field">
                 <span>Current Password *</span>
                 <div className="asit-pw-input-wrap">
                   <input
@@ -400,7 +451,7 @@ export const UserSettings: React.FC<Props> = ({ onBack, onLogout }) => {
                 </div>
               </label>
 
-              <label className="asit-settings-field">
+              <label className="asit-clear-field">
                 <span>New Password *</span>
                 <div className="asit-pw-input-wrap">
                   <input
@@ -421,7 +472,7 @@ export const UserSettings: React.FC<Props> = ({ onBack, onLogout }) => {
                 </div>
               </label>
 
-              <label className="asit-settings-field">
+              <label className="asit-clear-field">
                 <span>Confirm New Password *</span>
                 <div className="asit-pw-input-wrap">
                   <input
@@ -442,24 +493,24 @@ export const UserSettings: React.FC<Props> = ({ onBack, onLogout }) => {
                 </div>
               </label>
 
-              <div className="asit-pw-hint">
-                Password must be at least 8 characters and differ from your current password.
-              </div>
+              <p className="asit-open-caption">
+                Must be at least 8 characters and different from your current password.
+              </p>
 
               <div className="asit-pw-footer">
                 <button
                   type="button"
-                  className="asit-btn-secondary"
+                  className="asit-pw-trigger"
                   onClick={() => setIsPasswordModalOpen(false)}
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="asit-btn-primary"
+                  className="asit-save-btn"
                   disabled={isUpdatingPassword}
                 >
-                  {isUpdatingPassword ? 'Updating...' : 'Confirm Password Change'}
+                  <span>{isUpdatingPassword ? 'Updating...' : 'Confirm Password Change'}</span>
                 </button>
               </div>
             </form>
@@ -471,17 +522,15 @@ export const UserSettings: React.FC<Props> = ({ onBack, onLogout }) => {
         .asit-settings-page.repo-page {
           --navy: #0f294a;
           --blue: #2678c8;
-          --blue-soft: #eaf3fc;
           --text: #26364b;
-          --muted: #718096;
-          --line: #e1e9f2;
-          --raised: linear-gradient(145deg, #ffffff 0%, #eef3f9 100%);
-          --raised-shadow: 8px 10px 24px rgba(15, 41, 74, 0.08), -6px -6px 16px rgba(255, 255, 255, 0.95);
-          --recess-shadow: inset 3px 4px 9px rgba(15, 41, 74, 0.09), inset -2px -2px 6px rgba(255, 255, 255, 0.9);
+          --muted: #64748b;
+          --line: rgba(15, 41, 74, 0.12);
+          --input-bg: #ffffff;
+          --input-border: #cbd5e1;
 
           min-height: 100vh;
           color: var(--text);
-          background: linear-gradient(180deg, #f7f9fc 0%, #f0f5fa 100%);
+          background: linear-gradient(180deg, #f8fafd 0%, #f1f6fb 100%);
           font-family: Arial, Helvetica, sans-serif;
           -webkit-font-smoothing: antialiased;
         }
@@ -506,29 +555,33 @@ export const UserSettings: React.FC<Props> = ({ onBack, onLogout }) => {
         }
 
         .asit-settings-main {
-          width: min(1240px, calc(100% - 48px));
+          width: min(1120px, calc(100% - 48px));
           margin: 0 auto;
-          padding: 40px 0 72px;
+          padding: 44px 0 84px;
         }
 
-        .asit-settings-container {
-          max-width: 820px;
+        .asit-settings-sheet {
+          max-width: 680px;
           margin: 0 auto;
         }
 
         .asit-settings-head {
+          padding-bottom: 22px;
+          border-bottom: 1px solid var(--line);
+        }
+
+        .asit-settings-head-top {
           display: flex;
-          align-items: flex-end;
+          align-items: center;
           justify-content: space-between;
-          gap: 20px;
-          margin-bottom: 24px;
+          gap: 12px;
+          margin-bottom: 12px;
         }
 
         .asit-settings-kicker {
           display: inline-flex;
           align-items: center;
           gap: 9px;
-          margin-bottom: 10px;
           color: var(--blue);
           font-size: 10px;
           font-weight: 700;
@@ -543,286 +596,264 @@ export const UserSettings: React.FC<Props> = ({ onBack, onLogout }) => {
           background: #e5b900;
         }
 
+        .asit-settings-role {
+          color: var(--muted);
+          font-size: 10px;
+          font-weight: 700;
+          letter-spacing: 0.12em;
+          text-transform: uppercase;
+        }
+
+        .asit-settings-title-row {
+          display: flex;
+          align-items: flex-start;
+          justify-content: space-between;
+          gap: 20px;
+        }
+
         .asit-settings-head h1 {
           margin: 0;
           color: var(--navy);
-          font-size: clamp(26px, 3vw, 36px);
+          font-size: clamp(28px, 3.4vw, 38px);
           font-weight: 700;
           letter-spacing: -0.04em;
-          line-height: 1.15;
+          line-height: 1.1;
         }
 
         .asit-settings-head p {
           margin: 10px 0 0;
+          max-width: 520px;
           color: var(--muted);
-          font-size: 13px;
-          line-height: 1.75;
+          font-size: 14px;
+          line-height: 1.7;
         }
 
         .asit-settings-back {
           display: inline-flex;
           align-items: center;
           gap: 7px;
-          height: 38px;
-          padding: 0 14px;
+          padding: 6px 0;
           flex-shrink: 0;
           color: var(--navy);
-          background: var(--raised);
-          border: 1px solid #ffffff;
-          border-radius: 10px;
-          box-shadow: 4px 5px 12px rgba(15, 41, 74, 0.09), -3px -3px 8px rgba(255, 255, 255, 0.95);
+          background: transparent;
+          border: 0;
           font-size: 12px;
           font-weight: 700;
           cursor: pointer;
-          transition: transform 0.16s ease, color 0.16s ease;
+          transition: color 0.16s ease;
         }
 
         .asit-settings-back:hover {
           color: var(--blue);
-          transform: translateY(-1px);
         }
 
-        .asit-settings-card {
-          background: var(--raised);
-          border: 1px solid #ffffff;
-          border-radius: 16px;
-          box-shadow: var(--raised-shadow);
-          overflow: hidden;
-        }
+        /* Vertical listed rows for locked system records */
 
-        .asit-settings-card-top {
+        .asit-settings-records-list {
           display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 12px;
-          padding: 16px 22px;
-          background: #f3f7fb;
+          flex-direction: column;
+          padding: 8px 0;
           border-bottom: 1px solid var(--line);
         }
 
-        .asit-settings-card-title {
-          display: inline-flex;
-          align-items: center;
-          gap: 9px;
-          color: var(--navy);
-          font-size: 12px;
-          font-weight: 700;
-          letter-spacing: 0.06em;
-          text-transform: uppercase;
-        }
-
-        .asit-settings-card-title svg {
-          color: var(--blue);
-        }
-
-        .asit-settings-role-pill {
-          padding: 4px 12px;
-          color: var(--navy);
-          background: #ffffff;
-          border: 1px solid #d4e0ec;
-          border-radius: 999px;
-          font-size: 10px;
-          font-weight: 700;
-          letter-spacing: 0.08em;
-          text-transform: uppercase;
-        }
-
-        .asit-settings-form {
-          padding: 22px;
+        .asit-record-row {
           display: flex;
-          flex-direction: column;
+          align-items: baseline;
+          justify-content: space-between;
           gap: 16px;
+          padding: 12px 0;
+          border-bottom: 1px solid rgba(15, 41, 74, 0.06);
         }
 
-        .asit-settings-banner {
-          display: flex;
-          align-items: center;
-          gap: 9px;
-          padding: 11px 14px;
-          border-radius: 10px;
-          font-size: 12px;
-          font-weight: 600;
+        .asit-record-row:last-child {
+          border-bottom: 0;
         }
 
-        .asit-settings-banner.is-success {
-          color: #0f294a;
-          background: var(--blue-soft);
-          border: 1px solid #c9ddf2;
-        }
-
-        .asit-settings-banner.is-success svg {
-          color: var(--blue);
-          flex-shrink: 0;
-        }
-
-        .asit-settings-banner.is-error {
-          color: #991b1b;
-          background: #fef2f2;
-          border: 1px solid #fecaca;
-        }
-
-        .asit-settings-banner.is-error svg {
-          color: #dc2626;
-          flex-shrink: 0;
-        }
-
-        .asit-settings-meta-grid {
-          display: grid;
-          grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-          gap: 12px;
-          padding: 14px;
-          background: #edf2f8;
-          border: 1px solid var(--line);
-          border-radius: 12px;
-          box-shadow: var(--recess-shadow);
-        }
-
-        .asit-settings-meta-item {
-          display: flex;
-          align-items: center;
-          gap: 10px;
-        }
-
-        .asit-settings-meta-item svg {
-          color: var(--blue);
-          flex-shrink: 0;
-        }
-
-        .asit-settings-meta-item span {
-          display: block;
+        .asit-record-row span {
           color: var(--muted);
-          font-size: 10px;
-          font-weight: 700;
-          letter-spacing: 0.06em;
-        }
-
-        .asit-settings-meta-item strong {
-          display: block;
-          margin-top: 2px;
-          color: var(--navy);
           font-size: 12px;
+          font-weight: 700;
         }
 
-        .asit-settings-meta-item strong.is-active {
+        .asit-record-row strong {
+          color: var(--navy);
+          font-size: 13px;
+          font-weight: 700;
+          text-align: right;
+          overflow-wrap: anywhere;
+        }
+
+        .asit-record-row strong.is-active {
           color: #059669;
         }
 
-        .asit-settings-meta-item strong.is-inactive {
+        .asit-record-row strong.is-inactive {
           color: #dc2626;
         }
 
-        .asit-settings-two-col {
-          display: grid;
-          grid-template-columns: 1fr 1fr;
-          gap: 14px;
-        }
+        /* Single-column listed form with unmistakable input fields */
 
-        .asit-settings-field {
+        .asit-settings-form {
           display: flex;
           flex-direction: column;
-          gap: 6px;
+          gap: 20px;
+          padding-top: 26px;
         }
 
-        .asit-settings-field > span {
+        .asit-section-label {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          color: var(--navy);
+          font-size: 11px;
+          font-weight: 700;
+          letter-spacing: 0.1em;
+          text-transform: uppercase;
+        }
+
+        .asit-section-label svg {
+          color: var(--blue);
+        }
+
+        .asit-settings-notice {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 6px 0 6px 14px;
+          font-size: 13px;
+          font-weight: 600;
+        }
+
+        .asit-settings-notice.is-success {
+          color: var(--navy);
+          border-left: 2.5px solid var(--blue);
+        }
+
+        .asit-settings-notice.is-success svg {
+          color: var(--blue);
+          flex-shrink: 0;
+        }
+
+        .asit-settings-notice.is-error {
+          color: #b91c1c;
+          border-left: 2.5px solid #d9473f;
+        }
+
+        .asit-settings-notice.is-error svg {
+          color: #dc2626;
+          flex-shrink: 0;
+        }
+
+        .asit-clear-field {
+          display: flex;
+          flex-direction: column;
+          gap: 7px;
+        }
+
+        .asit-clear-field > span {
           color: var(--navy);
           font-size: 12px;
           font-weight: 700;
+          letter-spacing: 0.02em;
         }
 
-        .asit-settings-field input,
-        .asit-settings-field textarea {
+        .asit-clear-field input,
+        .asit-clear-field textarea {
           width: 100%;
-          padding: 10px 12px;
+          padding: 11px 14px;
           color: var(--navy);
-          background: #ffffff;
-          border: 1px solid #cbd5e1;
-          border-radius: 10px;
-          font-size: 13px;
+          background: var(--input-bg);
+          border: 1.5px solid var(--input-border);
+          border-radius: 8px;
+          box-shadow: inset 0 1px 2px rgba(15, 41, 74, 0.05);
+          outline: 0;
+          font-size: 14px;
           transition: border-color 0.16s ease, box-shadow 0.16s ease;
         }
 
-        .asit-settings-field input:focus,
-        .asit-settings-field textarea:focus {
-          outline: none;
+        .asit-clear-field input::placeholder,
+        .asit-clear-field textarea::placeholder {
+          color: #94a3b8;
+        }
+
+        .asit-clear-field input:hover,
+        .asit-clear-field textarea:hover {
+          border-color: #94a3b8;
+        }
+
+        .asit-clear-field input:focus,
+        .asit-clear-field textarea:focus {
           border-color: var(--blue);
           box-shadow: 0 0 0 3px rgba(38, 120, 200, 0.16);
         }
 
-        .asit-settings-field input.is-locked {
-          background: #edf2f8;
-          color: #64748b;
-          border-color: #dce5ef;
-          box-shadow: var(--recess-shadow);
-          cursor: not-allowed;
-        }
-
-        .asit-settings-field textarea {
+        .asit-clear-field textarea {
           resize: vertical;
-          min-height: 76px;
-          line-height: 1.6;
+          min-height: 84px;
+          line-height: 1.65;
         }
 
-        .asit-settings-lock-note {
-          margin: -4px 0 0;
+        .asit-open-caption {
+          margin: -2px 0 0;
           color: var(--muted);
-          font-size: 11px;
+          font-size: 12px;
           line-height: 1.6;
         }
 
-        .asit-settings-actions {
+        .asit-open-actions {
           display: flex;
+          flex-wrap: wrap;
           align-items: center;
-          justify-content: space-between;
-          gap: 12px;
-          margin-top: 6px;
-          padding-top: 16px;
+          gap: 18px;
+          padding-top: 18px;
           border-top: 1px solid var(--line);
         }
 
-        .asit-btn-secondary,
-        .asit-btn-primary {
+        .asit-save-btn {
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          gap: 7px;
-          height: 38px;
-          padding: 0 16px;
-          border-radius: 9px;
-          font-size: 12px;
-          font-weight: 700;
-          cursor: pointer;
-          transition: transform 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
-        }
-
-        .asit-btn-secondary {
-          color: var(--navy);
-          background: #ffffff;
-          border: 1px solid #cbd5e1;
-          box-shadow: 3px 4px 10px rgba(15, 41, 74, 0.06);
-        }
-
-        .asit-btn-secondary:hover {
-          color: var(--blue);
-          border-color: var(--blue);
-          transform: translateY(-1px);
-        }
-
-        .asit-btn-primary {
+          gap: 8px;
+          height: 46px;
+          padding: 0 24px;
           color: #ffffff;
           background: var(--blue);
           border: 1px solid var(--blue);
-          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 6px 14px rgba(38, 120, 200, 0.24);
+          border-radius: 6px;
+          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 6px 16px rgba(15, 41, 74, 0.16);
+          font-size: 13px;
+          font-weight: 700;
+          cursor: pointer;
+          transition: transform 0.16s ease, filter 0.16s ease, box-shadow 0.16s ease;
         }
 
-        .asit-btn-primary:hover:not(:disabled) {
-          background: #1b67ad;
-          border-color: #1b67ad;
+        .asit-save-btn:hover:not(:disabled) {
           transform: translateY(-1px);
+          filter: brightness(0.94);
+          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 10px 20px rgba(15, 41, 74, 0.2);
         }
 
-        .asit-btn-primary:disabled {
+        .asit-save-btn:disabled {
           opacity: 0.65;
           cursor: not-allowed;
+        }
+
+        .asit-pw-trigger {
+          display: inline-flex;
+          align-items: center;
+          gap: 7px;
+          padding: 8px 4px;
+          color: var(--navy);
+          background: transparent;
+          border: 0;
+          font-size: 13px;
+          font-weight: 700;
+          cursor: pointer;
+          transition: color 0.16s ease;
+        }
+
+        .asit-pw-trigger:hover {
+          color: var(--blue);
         }
 
         /* Password Modal */
@@ -835,17 +866,16 @@ export const UserSettings: React.FC<Props> = ({ onBack, onLogout }) => {
           align-items: center;
           justify-content: center;
           padding: 18px;
-          background: rgba(15, 41, 74, 0.48);
+          background: rgba(15, 41, 74, 0.45);
           backdrop-filter: blur(4px);
         }
 
         .asit-pw-modal {
           width: 100%;
           max-width: 440px;
-          background: linear-gradient(180deg, #ffffff 0%, #f3f7fb 100%);
-          border: 1px solid #ffffff;
-          border-radius: 16px;
-          box-shadow: 0 28px 65px rgba(15, 41, 74, 0.32);
+          background: #ffffff;
+          border-radius: 14px;
+          box-shadow: 0 28px 65px rgba(15, 41, 74, 0.3);
           overflow: hidden;
         }
 
@@ -886,20 +916,21 @@ export const UserSettings: React.FC<Props> = ({ onBack, onLogout }) => {
         }
 
         .asit-pw-form {
-          padding: 20px;
+          padding: 22px;
           display: flex;
           flex-direction: column;
-          gap: 14px;
+          gap: 18px;
         }
 
         .asit-pw-input-wrap {
           position: relative;
           display: flex;
           align-items: center;
+          width: 100%;
         }
 
         .asit-pw-input-wrap input {
-          padding-right: 36px;
+          padding-right: 38px;
         }
 
         .asit-pw-eye {
@@ -908,7 +939,7 @@ export const UserSettings: React.FC<Props> = ({ onBack, onLogout }) => {
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          padding: 2px;
+          padding: 4px;
           color: var(--muted);
           background: transparent;
           border: 0;
@@ -919,41 +950,42 @@ export const UserSettings: React.FC<Props> = ({ onBack, onLogout }) => {
           color: var(--navy);
         }
 
-        .asit-pw-hint {
-          padding: 9px 12px;
-          color: var(--muted);
-          background: #edf2f8;
-          border: 1px solid var(--line);
-          border-radius: 9px;
-          font-size: 11px;
-          line-height: 1.5;
-        }
-
         .asit-pw-footer {
           display: flex;
+          align-items: center;
           justify-content: flex-end;
-          gap: 8px;
+          gap: 14px;
           margin-top: 4px;
         }
 
         @media (max-width: 640px) {
           .asit-settings-main {
             width: calc(100% - 32px);
-            padding: 28px 0 56px;
+            padding: 32px 0 64px;
           }
 
-          .asit-settings-head {
+          .asit-settings-title-row {
             flex-direction: column;
             align-items: flex-start;
           }
 
-          .asit-settings-two-col {
-            grid-template-columns: 1fr;
+          .asit-record-row {
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 4px;
           }
 
-          .asit-settings-actions {
-            flex-direction: column-reverse;
+          .asit-record-row strong {
+            text-align: left;
+          }
+
+          .asit-open-actions {
+            flex-direction: column;
             align-items: stretch;
+          }
+
+          .asit-save-btn {
+            width: 100%;
           }
         }
       `}</style>
